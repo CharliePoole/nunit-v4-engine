@@ -1,0 +1,16 @@
+{
+  "_about": "Settings for the 4.0 burndown. The items and their estimates live in the GitHub project named below (Days field: dev days, 2 per point). The baseline is the end of the Dec 1 planning, restated by the retroactive decisions of Dec 3. Items with an Added date are scope changes after the baseline; items with a Removed date were decided away (not burned). Only issues closed as completed count as burned. Items without an issue carry their own Done date.",
+  "baseline_date": "2026-12-01",
+  "work_start": "2026-12-02",
+  "people": {
+    "CharliePoole": "Charlie",
+    "CharliesDevBot": "Charlie (bot)",
+    "oznetmaster": "Neil",
+    "simoneb": "Simone",
+    "manfred-brands": "Manfred"
+  },
+  "project": {
+    "owner": "CharliePoole",
+    "number": 2
+  }
+}

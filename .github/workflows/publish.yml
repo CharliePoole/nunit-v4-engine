@@ -1,0 +1,60 @@
+# Regenerates the progress page from the GitHub project and the issues, and publishes it with Pages.
+# Runs every 8 hours (00:00, 08:00, 16:00 UTC), on demand, and when the generator changes.
+name: Publish progress page
+
+on:
+  schedule:
+    - cron: "0 0,8,16 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: [estimates.json, README.md]
+
+permissions:
+  contents: write   # commit estimates.json back
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # PROJECT_TOKEN: Charlie's classic token with only the read:project scope (see README.md).
+      # If it has expired, update.py stops with a message saying so and nothing is published.
+      - name: Generate the page
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: python update.py
+
+      # estimates.json is the last-read copy of the estimates; the next run compares against it.
+      - name: Save the estimates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add estimates.json
+          git diff --cached --quiet || { git commit -m "Record estimates as read from the project" && git push; }
+
+      - name: Prepare the site
+        run: |
+          mkdir site
+          cp progress.html site/index.html
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

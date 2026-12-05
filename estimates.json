@@ -1,0 +1,98 @@
+{
+  "Release housekeeping: BREAKING_CHANGES.md, release notes, VERSIONING.md": {
+    "days": 2,
+    "provisional": true
+  },
+  "nunit/NUnit.Cake.Recipe#132": {
+    "days": 1
+  },
+  "nunit/NUnit.Cake.Recipe#141": {
+    "days": 4
+  },
+  "nunit/NUnit.Cake.Recipe#142": {
+    "days": 4
+  },
+  "nunit/NUnit.Extensibility#13": {
+    "days": 3
+  },
+  "nunit/NUnit.Extensibility#14": {
+    "days": 2,
+    "provisional": true
+  },
+  "nunit/NUnit.Extensibility#9": {
+    "days": 1
+  },
+  "nunit/nunit-console#1101": {
+    "days": 10
+  },
+  "nunit/nunit-console#1187": {
+    "days": 2
+  },
+  "nunit/nunit-console#1425": {
+    "days": 4
+  },
+  "nunit/nunit-console#1607": {
+    "days": 0
+  },
+  "nunit/nunit-console#1939": {
+    "days": 1
+  },
+  "nunit/nunit-console#1940": {
+    "days": 2
+  },
+  "nunit/nunit-console#1941": {
+    "days": 2
+  },
+  "nunit/nunit-console#1952": {
+    "days": 8
+  },
+  "nunit/nunit-console#1953": {
+    "days": 4
+  },
+  "nunit/nunit-console#1958": {
+    "days": 4
+  },
+  "nunit/nunit-console#1978": {
+    "days": 3
+  },
+  "nunit/nunit-console#1979": {
+    "days": 6
+  },
+  "nunit/nunit-console#1980": {
+    "days": 8,
+    "provisional": true
+  },
+  "nunit/nunit-console#1981": {
+    "days": 1,
+    "provisional": true
+  },
+  "nunit/nunit-console#1983": {
+    "added": "2026-12-02",
+    "days": 2,
+    "provisional": true
+  },
+  "nunit/nunit-console#1986": {
+    "days": 1
+  },
+  "nunit/nunit-console#522": {
+    "days": 2
+  },
+  "nunit/nunit-console#658": {
+    "days": 4
+  },
+  "nunit/nunit-console#826": {
+    "days": 5
+  },
+  "nunit/nunit-console#850": {
+    "days": 2
+  },
+  "nunit/nunit-v2-framework-driver#53": {
+    "days": 6
+  },
+  "nunit/nunit.agent.core#21": {
+    "days": 6
+  },
+  "nunit/vs-project-loader#68": {
+    "days": 8
+  }
+}

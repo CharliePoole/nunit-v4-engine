@@ -5,3 +5,42 @@ Progress display for the 4.0 release of the NUnit engine and console
 
 The page here is generated from the project's issues and published with GitHub Pages.
 It's a temporary repository, kept for the life of the 4.0 project.
+
+## How it works
+
+- The work and its estimates are kept in a private GitHub project owned by CharliePoole
+  (fields Days, Estimate, Added, Why added, Removed, Why removed, Done, Note).
+- `update.py` reads the project and each issue's state (closed, draft or ready pull request) and
+  writes `progress.html`, plus `status.md` and `status.json` for local use.
+- `settings.json` holds the baseline date, the start of work, display names and which project to read.
+- `estimates.json` is the copy of the estimates as last read. When an estimate changes in the
+  project, the next run shows a "Needs attention" warning on the page, then records the new value.
+- `text/` holds the page's static text (see `text/README.txt`).
+- The workflow in `.github/workflows/publish.yml` runs every 8 hours (00:00, 08:00 and 16:00 UTC),
+  when the generator changes, and on demand (Actions → Publish progress page → Run workflow).
+  It publishes `progress.html` as the site's `index.html` and commits `estimates.json` back.
+
+## Running it locally
+
+Needs Python 3 and the GitHub CLI (`gh`), signed in with the `project` scope
+(`gh auth refresh -s project`). Then, from the repository folder:
+
+```
+python update.py
+```
+
+and open `progress.html`.
+
+## Renewing the token
+
+The workflow reads the project with `PROJECT_TOKEN`, a classic personal access token belonging to the
+project's owner, with only the `read:project` scope. It expires (90 days when last set). When it does,
+the scheduled run fails with a message saying so, GitHub emails the owner, and the page keeps its
+previous version. To renew it:
+
+1. At <https://github.com/settings/tokens/new>, create a classic token with only `read:project`
+   ticked, and copy it.
+2. In this repository, Settings → Secrets and variables → Actions, edit `PROJECT_TOKEN` and paste
+   the new token.
+3. Run the workflow (Actions → Publish progress page → Run workflow) to check it.
+4. Delete the old token at <https://github.com/settings/tokens>.
