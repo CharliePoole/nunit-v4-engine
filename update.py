@@ -179,7 +179,9 @@ def classify(item, status, warnings):
         return "done", date.fromisoformat(s["closed"])
     if any(not p.get("draft") for p in s["open_prs"]):
         return "review", None
-    return ("in_progress", None) if s["open_prs"] else ("open", None)
+    # Started: a draft PR, or anyone assigned. (On this team, an issue is assigned when work starts;
+    # Charlie unassigns any he has only reserved.)
+    return ("in_progress", None) if s["open_prs"] or s["assignees"] else ("open", None)
 
 
 def week_ends(start, today):
@@ -619,7 +621,7 @@ def who(row, people):
     """Names of the people doing or having done an item, for the Who column."""
     name = lambda login: people.get(login, login)
     if row["state"] in ("in_progress", "review"):
-        logins = dict.fromkeys(p["author"] for p in row["gh"].get("open_prs", []))
+        logins = dict.fromkeys([p["author"] for p in row["gh"].get("open_prs", [])] + row["gh"].get("assignees", []))
     elif row["state"] == "done":
         closer = row["gh"].get("closed_by") or {}
         logins = [closer["login"]] if closer.get("login") else []
