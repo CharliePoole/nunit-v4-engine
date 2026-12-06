@@ -26,7 +26,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      # Always the latest main, not the commit that started the run: a re-run then starts from any
+      # estimates.json an earlier attempt already pushed, instead of having its own push rejected.
       - uses: actions/checkout@v7
+        with:
+          ref: main
 
       - uses: actions/setup-python@v7
         with:
@@ -43,12 +47,16 @@ jobs:
         run: python update.py
 
       # estimates.json is the last-read copy of the estimates; the next run compares against it.
+      # The pull covers a push to main made while this run was working.
       - name: Save the estimates
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add estimates.json
-          git diff --cached --quiet || { git commit -m "Record estimates as read from the project" && git push; }
+          git diff --cached --quiet || {
+            git commit -m "Record estimates as read from the project" &&
+            git pull --rebase origin main &&
+            git push; }
 
       - name: Prepare the site
         run: |
