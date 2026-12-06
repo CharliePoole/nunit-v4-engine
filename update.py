@@ -531,7 +531,7 @@ def maintenance_card(warnings, page_repo):
         body = "<p>Nothing needs attention.</p>"
     workflow = f"https://github.com/{page_repo}/actions/workflows/publish.yml"
     return (f'<section class="card maintenance" id="maintenance"><h2>Maintenance</h2>{body}'
-            f'<p class="note">The page refreshes every 8 hours. To refresh it now, open '
+            f'<p class="note">The page refreshes every hour. To refresh it now, open '
             f'<a href="{workflow}">the publish workflow</a> and choose Run workflow (needs write access to '
             f'{esc(page_repo)}); the new page appears a minute or two later.</p>'
             f'<p class="note">This browser remembers the team view. <a href="#public">Switch to the public view</a>.</p>'
@@ -557,6 +557,13 @@ def scope_card(rows, baseline):
         table = "<p>No changes since the baseline.</p>"
     return (f'<section class="card"><h2>Scope changes</h2><p>The baseline is {baseline} days. Changes since '
             f'then:</p>{table}</section>')
+
+
+def updated_text(when):
+    """The header's freshness line: the Pacific date and time (most of the team reads it as "today"),
+    with UTC for everyone else."""
+    local = when.astimezone(PACIFIC)
+    return f"Updated {local:%a %d %b %Y, %H:%M} Pacific ({when.astimezone(timezone.utc):%H:%M} UTC)"
 
 
 def write_page(path, rows, baseline, bars, warnings, today, workload, logo_path):
@@ -709,7 +716,7 @@ svg {{ width:100%; height:auto; display:block; }}
 footer {{ color:var(--muted); font-size:13px; border-top:1px solid var(--line); margin-top:28px; padding:12px 0 24px; }}
 </style></head><body>
 <header><div class="wrap"><img alt="NUnit" src="data:image/png;base64,{logo}">
-<div class="titles"><h1>NUnit Engine 4.0 Progress</h1><div class="updated">Updated {today:%a %d %b %Y}</div></div>
+<div class="titles"><h1>NUnit Engine 4.0 Progress</h1><div class="updated">{updated_text(datetime.now(timezone.utc))}</div></div>
 <img class="engine" alt="Engine Team" title="NUnit Engine Team" src="data:image/png;base64,{engine}"></div></header>
 <main class="wrap">
 <div class="tiles">{tile_html}</div>

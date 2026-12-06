@@ -1,10 +1,11 @@
 # Regenerates the progress page from the GitHub project and the issues, and publishes it with Pages.
-# Runs every 8 hours (00:00, 08:00, 16:00 UTC), on demand, and when the generator changes.
+# Runs hourly (at 17 minutes past, avoiding the busy top of the hour), on demand, and when the
+# generator changes.
 name: Publish progress page
 
 on:
   schedule:
-    - cron: "0 0,8,16 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
   push:
     branches: [main]

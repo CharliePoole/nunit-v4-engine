@@ -25,7 +25,7 @@ It's a temporary repository, kept for the life of the 4.0 project.
 - `estimates.json` is the copy of the estimates as last read. When an estimate changes in the
   project, the next run shows a "Needs attention" warning on the page, then records the new value.
 - `text/` holds the page's static text (see `text/README.txt`).
-- The workflow in `.github/workflows/publish.yml` runs every 8 hours (00:00, 08:00 and 16:00 UTC),
+- The workflow in `.github/workflows/publish.yml` runs hourly (at 17 minutes past),
   when the generator changes, and on demand (Actions → Publish progress page → Run workflow).
   It publishes `progress.html` as the site's `index.html` and commits `estimates.json` back.
 
@@ -41,6 +41,10 @@ python update.py
 (`python -m unittest` runs the tests of the milestone checks.)
 
 and open `progress.html`.
+
+GitHub pauses scheduled workflows in a public repository after 60 days without a commit. Commits
+here come only from estimate changes, so if the page stops updating, re-enable the workflow in the
+Actions tab.
 
 ## Renewing the token
 

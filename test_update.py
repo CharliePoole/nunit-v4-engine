@@ -1,9 +1,9 @@
 """Tests for the milestone checks in update.py. Run with:  python -m unittest"""
 
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
 
-from update import check_milestones, warning_html
+from update import check_milestones, updated_text, warning_html
 
 CONFIG = {
     "scope": {"nunit/console": ["4.0.0-beta.6"], "nunit/loader": ["4.0"]},
@@ -133,6 +133,16 @@ class WarningLinks(unittest.TestCase):
     def test_other_text_is_escaped(self):
         html = warning_html("nunit/a#1 (Fix <b> & more) is new.")
         self.assertIn("Fix &lt;b&gt; &amp; more", html)
+
+
+class UpdatedText(unittest.TestCase):
+    def test_shows_pacific_date_and_time_with_utc(self):
+        when = datetime(2026, 12, 6, 17, 17, tzinfo=timezone.utc)
+        self.assertEqual(updated_text(when), "Updated Sun 06 Dec 2026, 09:17 Pacific (17:17 UTC)")
+
+    def test_uses_the_pacific_date_when_utc_is_already_tomorrow(self):
+        when = datetime(2026, 12, 7, 3, 17, tzinfo=timezone.utc)
+        self.assertEqual(updated_text(when), "Updated Sun 06 Dec 2026, 19:17 Pacific (03:17 UTC)")
 
 
 if __name__ == "__main__":
