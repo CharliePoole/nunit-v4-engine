@@ -13,6 +13,12 @@ It's a temporary repository, kept for the life of the 4.0 project.
 - `update.py` reads the project and each issue's state (closed, draft or ready pull request) and
   writes `progress.html`, plus `status.md` and `status.json` for local use.
 - `settings.json` holds the baseline date, the start of work, display names and which project to read.
+- `settings.json` also lists the 4.0 milestones. Each run compares them with the project and shows a
+  "Needs attention" warning for: an issue in a scope milestone that isn't in the project (unless it
+  closed before the baseline); a project item whose issue has left those milestones; an issue in a listed
+  milestone that was closed without action (not planned, duplicate, or labelled Won't Fix, Duplicate or
+  Invalid); and a release milestone with a two-part version. When a milestone rolls over (for example
+  recipe 2.0.0-beta.7 to beta.8), add the new one to `settings.json`.
 - `estimates.json` is the copy of the estimates as last read. When an estimate changes in the
   project, the next run shows a "Needs attention" warning on the page, then records the new value.
 - `text/` holds the page's static text (see `text/README.txt`).
@@ -28,6 +34,8 @@ Needs Python 3 and the GitHub CLI (`gh`), signed in with the `project` scope
 ```
 python update.py
 ```
+
+(`python -m unittest` runs the tests of the milestone checks.)
 
 and open `progress.html`.
 

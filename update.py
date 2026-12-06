@@ -1,7 +1,8 @@
 """Refresh the 4.0 tracking views from the GitHub project and GitHub issues.
 
 Usage (from this folder):  python update.py
-Reads settings.json (dates, names, which project) and the project's items and fields.
+Reads settings.json (dates, names, which project, the 4.0 milestones) and the project's items and fields,
+and checks that the project and the milestones agree.
 Writes status.json (what GitHub reported), estimates.json (the estimates as read, to spot edits),
 status.md and progress.html (the page published as index.html).
 Needs the GitHub CLI (gh), signed in with the 'project' scope.
@@ -113,6 +114,88 @@ def check_estimates(items, warnings):
                 else:
                     warnings.append(f"{k} changed in the project: {before[k]} -> {now[k]}.")
     path.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def fetch_milestones(config):
+    """For the milestone checks: each repo's open milestone titles, and the issues in each milestone
+    named in settings.json (scope and also_checked)."""
+    named = defaultdict(list)
+    for group in ("scope", "also_checked"):
+        for repo, titles in config.get(group, {}).items():
+            named[repo] += titles
+    data = {"open": {}, "issues": {}}
+    for repo, titles in named.items():
+        data["open"][repo] = [m["title"] for m in gh_json(
+            ["api", f"repos/{repo}/milestones?state=open&per_page=100"])]
+        data["issues"][repo] = {}
+        for title in titles:
+            data["issues"][repo][title] = gh_json(
+                ["issue", "list", "--repo", repo, "--milestone", title, "--state", "all", "--limit", "500",
+                 "--json", "number,title,state,stateReason,closedAt,labels"])
+    return data
+
+
+NO_ACTION_REASONS = {"NOT_PLANNED": "not planned", "DUPLICATE": "a duplicate"}
+NO_ACTION_LABELS = {"won't fix", "wontfix", "duplicate", "invalid"}
+# A release milestone's name: a version, optionally with a pre-release suffix such as -beta.6. Other
+# names (for example "4.0-Plus: Future Ideas") are parking lots and aren't checked.
+VERSION_NAME = re.compile(r"^(\d+(?:\.\d+)*)(?:-(?:alpha|beta|rc|pre|dev)(?:\.\d+)*)?$")
+
+
+def check_milestones(items, status, data, config, baseline):
+    """Warnings that keep the project and the 4.0 milestones in step:
+    1. an issue in a scope milestone that isn't in the project (unless it closed before the baseline);
+    2. a project item whose issue isn't in a listed milestone (moved out, or the milestone rolled over);
+    3. an issue in a listed milestone that was closed without action (it belongs out of the milestone);
+    4. a release milestone whose version has fewer than three parts (the build scripts need three)."""
+    warnings = []
+    scope, also = config.get("scope", {}), config.get("also_checked", {})
+    in_project = {i["ref"].lower() for i in items if "ref" in i}
+
+    def no_action(issue):
+        if issue["state"] != "CLOSED":
+            return None
+        if issue.get("stateReason") in NO_ACTION_REASONS:
+            return f"was closed as {NO_ACTION_REASONS[issue['stateReason']]}"
+        for label in issue.get("labels", []):
+            if label["name"].lower() in NO_ACTION_LABELS:
+                return f"is labelled {label['name']}"
+        return None
+
+    for group in (scope, also):
+        for repo, titles in group.items():
+            for title in titles:
+                for issue in data["issues"].get(repo, {}).get(title, []):
+                    ref = f"{repo}#{issue['number']}"
+                    why = no_action(issue)
+                    if why:
+                        warnings.append(f"{ref} {why} but is still in milestone {title}: move it out.")
+                    elif group is scope and ref.lower() not in in_project:
+                        closed = local_date(issue.get("closedAt"))
+                        if closed is None or closed > baseline:
+                            warnings.append(f"{ref} ({issue['title']}) is in milestone {title} but not in the "
+                                            "project: add it with an estimate, or move it out of the milestone.")
+
+    exceptions = {r.lower() for r in config.get("no_milestone", [])}
+    for item in items:
+        if "ref" not in item or item.get("removed") or item["ref"].lower() in exceptions:
+            continue
+        repo = item["ref"].split("#")[0]
+        milestone = status.get(item["ref"], {}).get("milestone")
+        if milestone is None:
+            warnings.append(f"{item['ref']} is in the project but has no milestone: record it as removed, "
+                            "or put it back in its milestone.")
+        elif milestone not in scope.get(repo, []) + also.get(repo, []):
+            warnings.append(f"{item['ref']} is in the project but its milestone is {milestone}, which isn't "
+                            "a 4.0 milestone: record it as removed, or add the milestone to settings.json.")
+
+    for repo, titles in data["open"].items():
+        for title in titles:
+            match = VERSION_NAME.match(title)
+            if match and match.group(1).count(".") < 2:
+                warnings.append(f"{repo} milestone '{title}' has a two-part version; the build scripts need "
+                                "three (for example 4.0.0).")
+    return warnings
 
 
 def fetch_status(items):
@@ -691,7 +774,9 @@ def main():
     (HERE / "status.json").write_text(json.dumps({"fetched": str(today), "issues": status}, indent=2),
                                       encoding="utf-8")
     rows, baseline, bars, warnings = compute(workload, status, today)
-    warnings = project_warnings + warnings
+    config = settings.get("milestones", {})
+    warnings = project_warnings + warnings + check_milestones(
+        items, status, fetch_milestones(config), config, date.fromisoformat(settings["baseline_date"]))
     write_markdown(HERE / "status.md", rows, baseline, bars, warnings, today, workload.get("people", {}))
     write_page(HERE / "progress.html", rows, baseline, bars, warnings, today, workload, HERE / "nunit_256.png")
     last = bars[-1]

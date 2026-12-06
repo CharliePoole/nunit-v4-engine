@@ -32,6 +32,9 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Test the checks
+        run: python -m unittest
+
       # PROJECT_TOKEN: Charlie's classic token with only the read:project scope (see README.md).
       # If it has expired, update.py stops with a message saying so and nothing is published.
       - name: Generate the page

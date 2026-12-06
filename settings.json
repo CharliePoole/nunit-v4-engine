@@ -12,5 +12,38 @@
   "project": {
     "owner": "CharliePoole",
     "number": 2
+  },
+  "milestones": {
+    "_about": "For the 'Needs attention' checks. scope: milestones whose issues should all be in the project. also_checked: milestones checked only for issues closed without action and for two-part versions. no_milestone: project items allowed to have no milestone. Every open milestone in these repos is checked for a two-part version.",
+    "scope": {
+      "nunit/nunit-console": [
+        "4.0.0-beta.6"
+      ],
+      "nunit/NUnit.Extensibility": [
+        "4.0.0"
+      ],
+      "nunit/vs-project-loader": [
+        "4.0"
+      ],
+      "nunit/NUnit.Cake.Recipe": [
+        "2.0.0-beta.6",
+        "2.0.0-beta.7"
+      ],
+      "nunit/nunit.agent.core": [
+        "4.0.0-beta.7"
+      ],
+      "nunit/nunit-v2-framework-driver": [
+        "4.0.0-beta.1"
+      ]
+    },
+    "also_checked": {
+      "nunit/nunit-console": [
+        "4.0.0"
+      ]
+    },
+    "no_milestone": [
+      "nunit/nunit-console#1939",
+      "nunit/nunit-console#1607"
+    ]
   }
 }
