@@ -47,6 +47,21 @@
   "nunit/nunit-console#1941": {
     "days": 2
   },
+  "nunit/nunit-console#1946": {
+    "added": "2026-12-05",
+    "days": 6,
+    "provisional": true
+  },
+  "nunit/nunit-console#1948": {
+    "added": "2026-12-05",
+    "days": 2,
+    "provisional": true
+  },
+  "nunit/nunit-console#1949": {
+    "added": "2026-12-05",
+    "days": 2,
+    "provisional": true
+  },
   "nunit/nunit-console#1952": {
     "days": 8
   },
@@ -60,7 +75,7 @@
     "days": 3
   },
   "nunit/nunit-console#1979": {
-    "days": 6
+    "days": 5
   },
   "nunit/nunit-console#1980": {
     "days": 8,
