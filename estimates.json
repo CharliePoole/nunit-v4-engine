@@ -12,6 +12,10 @@
   "nunit/NUnit.Cake.Recipe#142": {
     "days": 4
   },
+  "nunit/NUnit.Cake.Recipe#144": {
+    "added": "2026-12-05",
+    "days": 1
+  },
   "nunit/NUnit.Extensibility#13": {
     "days": 3
   },
