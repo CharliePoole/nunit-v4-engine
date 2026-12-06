@@ -506,6 +506,38 @@ def board_card(rows, people):
             f'<div class="columns">{stacks}</div></section>')
 
 
+WARNING_REF = re.compile(r"([\w.-]+/[\w.-]+)(?:#(\d+)| milestone\b)")
+
+
+def warning_html(text):
+    """A warning as HTML: issue references link to the issue, "owner/repo milestone" to the repo's
+    milestones, so each can be fixed in one click on GitHub."""
+    out, pos = [], 0
+    for m in WARNING_REF.finditer(text):
+        out.append(esc(text[pos:m.start()]))
+        repo, number = m.group(1), m.group(2)
+        url = f"https://github.com/{repo}/issues/{number}" if number else f"https://github.com/{repo}/milestones"
+        out.append(f'<a href="{url}">{esc(m.group(0))}</a>')
+        pos = m.end()
+    return "".join(out) + esc(text[pos:])
+
+
+def maintenance_card(warnings, page_repo):
+    """Team view only: what needs attention (each linked to where it's fixed), and how to refresh the page."""
+    if warnings:
+        body = ("<p>Each link opens the place on GitHub where it's fixed.</p><ul class=\"attention\">"
+                + "".join(f"<li>{warning_html(w)}</li>" for w in warnings) + "</ul>")
+    else:
+        body = "<p>Nothing needs attention.</p>"
+    workflow = f"https://github.com/{page_repo}/actions/workflows/publish.yml"
+    return (f'<section class="card maintenance" id="maintenance"><h2>Maintenance</h2>{body}'
+            f'<p class="note">The page refreshes every 8 hours. To refresh it now, open '
+            f'<a href="{workflow}">the publish workflow</a> and choose Run workflow (needs write access to '
+            f'{esc(page_repo)}); the new page appears a minute or two later.</p>'
+            f'<p class="note">This browser remembers the team view. <a href="#public">Switch to the public view</a>.</p>'
+            f'</section>')
+
+
 def scope_card(rows, baseline):
     changes = []
     for r in rows:
@@ -546,8 +578,9 @@ def write_page(path, rows, baseline, bars, warnings, today, workload, logo_path)
                         for v, k, e in tiles)
     check = ""
     if warnings:
-        check = ('<div class="check team-only"><strong>Needs attention:</strong><ul>'
-                 + "".join(f"<li>{esc(w)}</li>" for w in warnings) + "</ul></div>")
+        n = len(warnings)
+        check = (f'<div class="check team-only">{n} item{"s" if n > 1 else ""} need{"" if n > 1 else "s"} '
+                 f'attention: see <a href="#maintenance">Maintenance</a>.</div>')
     # Legend entries only for what actually appears on the chart.
     proj = projection(bars, date.fromisoformat(workload["work_start"]), today)
     legend = '<span style="background:var(--orig)"></span>Original work left'
@@ -573,7 +606,7 @@ def write_page(path, rows, baseline, bars, warnings, today, workload, logo_path)
              f'</div><div class="explanation">{static_text("burndown")}</div></div></section>')
     # Private part. Main column: status (which grows when its groups open). Side column: forecast and
     # scope changes, stacked on their own so they never get pushed down by the status card.
-    cards = board_card(rows, people) + scope_card(rows, baseline)
+    cards = board_card(rows, people) + scope_card(rows, baseline) + maintenance_card(warnings, workload["page_repo"])
     html = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -613,7 +646,8 @@ html:not(.view-team) .team-only, html:not(.view-forecast) .forecast-only {{ disp
 .toggle[aria-pressed="true"] {{ color:var(--card); background:var(--scope); }}
 .explanation {{ color:var(--muted); }} .explanation p {{ margin:0 0 10px; }}
 .check {{ background:var(--warn-bg); color:var(--warn); border-radius:8px; padding:8px 16px; margin-bottom:16px; }}
-.check ul {{ margin:4px 0; }}
+.check a {{ color:inherit; text-decoration:underline; }}
+.attention {{ margin:4px 0 8px; padding-left:20px; font-size:14px; }} .attention li {{ margin-bottom:4px; }}
 .cards {{ display:grid; gap:16px; align-items:start; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }}
 .cards > .board {{ grid-column:1 / -1; }}
 /* Board: four columns when wide. At medium widths In review goes under In progress (three columns);
@@ -685,10 +719,16 @@ footer {{ color:var(--muted); font-size:13px; border-top:1px solid var(--line); 
 </main>
 <footer><div class="wrap">{static_text("footer")}</div></footer>
 <script>/* Views by URL fragment: #forecast shows the forecast button; #team shows that too, plus the board,
-   the scope card and any warnings. That keeps them out of casual view; it is not a secret (all of it
-   can be found on GitHub). */
-(function () {{ var b = document.getElementById("fcbtn"), c = document.getElementById("burndown");
-  function reveal() {{ var team = location.hash === "#team", forecast = team || location.hash === "#forecast";
+   the scope card and the maintenance card. That keeps them out of casual view; it is not a secret (all of
+   it can be found on GitHub). The browser remembers the last view asked for (localStorage), so the plain
+   URL opens in it next time; #public forgets it. */
+(function () {{ var b = document.getElementById("fcbtn"), c = document.getElementById("burndown"), KEY = "nunit-v4-view";
+  // The view asked for by the fragment, else the one remembered. Other fragments (#maintenance) keep the view.
+  function view() {{ var h = location.hash;
+    try {{ if (h === "#team" || h === "#forecast") localStorage.setItem(KEY, h);
+      else if (h === "#public") localStorage.removeItem(KEY);
+      return localStorage.getItem(KEY) || ""; }} catch (e) {{ return h; }} }}
+  function reveal() {{ var v = view(), team = v === "#team", forecast = team || v === "#forecast";
     document.documentElement.classList.toggle("view-team", team);
     document.documentElement.classList.toggle("view-forecast", forecast);
     if (!forecast && b) {{ c.classList.remove("show-forecast"); b.setAttribute("aria-pressed", false); b.textContent = "Show forecast"; }} }}

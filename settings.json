@@ -13,6 +13,7 @@
     "owner": "CharliePoole",
     "number": 2
   },
+  "page_repo": "CharliePoole/nunit-v4-engine",
   "milestones": {
     "_about": "For the 'Needs attention' checks. scope: milestones whose issues should all be in the project. also_checked: milestones checked only for issues closed without action and for two-part versions. no_milestone: project items allowed to have no milestone. Every open milestone in these repos is checked for a two-part version.",
     "scope": {

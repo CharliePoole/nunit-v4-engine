@@ -3,7 +3,7 @@
 import unittest
 from datetime import date
 
-from update import check_milestones
+from update import check_milestones, warning_html
 
 CONFIG = {
     "scope": {"nunit/console": ["4.0.0-beta.6"], "nunit/loader": ["4.0"]},
@@ -118,6 +118,21 @@ class TwoPartVersion(unittest.TestCase):
         data = milestones(open_titles={"nunit/console": ["4.0-Plus: Future Ideas", "4.0-Optional"],
                                        "nunit/loader": []})
         self.assertEqual(check(data=data), [])
+
+
+class WarningLinks(unittest.TestCase):
+    def test_issue_reference_links_to_the_issue(self):
+        html = warning_html("nunit/nunit-console#760 was closed as not planned: move it out.")
+        self.assertIn('<a href="https://github.com/nunit/nunit-console/issues/760">nunit/nunit-console#760</a>', html)
+
+    def test_milestone_warning_links_to_the_repo_milestones(self):
+        html = warning_html("nunit/vs-project-loader milestone '4.0' has a two-part version.")
+        self.assertIn('<a href="https://github.com/nunit/vs-project-loader/milestones">nunit/vs-project-loader '
+                      "milestone</a>", html)
+
+    def test_other_text_is_escaped(self):
+        html = warning_html("nunit/a#1 (Fix <b> & more) is new.")
+        self.assertIn("Fix &lt;b&gt; &amp; more", html)
 
 
 if __name__ == "__main__":

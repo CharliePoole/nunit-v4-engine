@@ -19,6 +19,9 @@ It's a temporary repository, kept for the life of the 4.0 project.
   milestone that was closed without action (not planned, duplicate, or labelled Won't Fix, Duplicate or
   Invalid); and a release milestone with a two-part version. When a milestone rolls over (for example
   recipe 2.0.0-beta.7 to beta.8), add the new one to `settings.json`.
+- The page opens in the public view. `#team` adds the board, the scope changes and a Maintenance card
+  (the warnings, each linked to where it's fixed, and how to refresh the page); `#forecast` adds only the
+  forecast button. The browser remembers the last view asked for; `#public` forgets it.
 - `estimates.json` is the copy of the estimates as last read. When an estimate changes in the
   project, the next run shows a "Needs attention" warning on the page, then records the new value.
 - `text/` holds the page's static text (see `text/README.txt`).
