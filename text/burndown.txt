@@ -2,9 +2,11 @@ This chart tracks the work remaining for the 4.0 release of the NUnit engine, th
 runners and the agents and extensions that ship with them. The work consists of GitHub issues
 in several NUnit repositories, each with an estimate of its size.
 
-It shows the work left at the end of each week, as a percentage of the work planned at the
-start. If any work has been added since then, it is shown as a
+It shows the work left at the end of each week, and today, as a percentage of the work planned
+at the start. If any work has been added since then, it is shown as a
 separate band, and makes the total grow beyond the original plan.
+
+Weeks end on Sundays. Week 1 is short, because work began on Wednesday 2 December.
 
 Each band shrinks only when work from that band is finished, or when it's removed from the
 plan, which is marked on the chart.

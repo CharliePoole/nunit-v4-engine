@@ -3,7 +3,7 @@
 import unittest
 from datetime import date, datetime, timezone
 
-from update import check_milestones, updated_text, warning_html
+from update import check_milestones, compute, tile_figures, projection, updated_text, warning_html
 
 CONFIG = {
     "scope": {"nunit/console": ["4.0.0-beta.6"], "nunit/loader": ["4.0"]},
@@ -143,6 +143,58 @@ class UpdatedText(unittest.TestCase):
     def test_uses_the_pacific_date_when_utc_is_already_tomorrow(self):
         when = datetime(2026, 12, 7, 3, 17, tzinfo=timezone.utc)
         self.assertEqual(updated_text(when), "Updated Sun 06 Dec 2026, 19:17 Pacific (03:17 UTC)")
+
+
+WORKLOAD = {"baseline_date": "2026-12-01", "work_start": "2026-12-02",
+            "items": [{"title": "Done on Thursday", "days": 4, "done": "2026-12-03"},
+                      {"title": "Not started", "days": 6}]}
+
+
+class ChartPositions(unittest.TestCase):
+    def test_complete_weeks_are_drawn_at_their_ends(self):
+        bars = compute(WORKLOAD, {}, date(2026, 12, 7))[2]
+        self.assertEqual([b["x"] for b in bars[:2]], [0, 1])
+
+    def test_current_week_is_drawn_at_today(self):
+        # Monday 7 Dec is the first day of week 2 (weeks end on Sundays).
+        bars = compute(WORKLOAD, {}, date(2026, 12, 7))[2]
+        self.assertAlmostEqual(bars[-1]["x"], 1 + 1 / 7)
+
+    def test_week_ending_today_is_drawn_at_its_end(self):
+        bars = compute(WORKLOAD, {}, date(2026, 12, 6))[2]
+        self.assertEqual(bars[-1]["x"], 1)
+
+
+class Forecast(unittest.TestCase):
+    def test_rate_counts_calendar_days_including_weekends(self):
+        today = date(2026, 12, 7)
+        bars = compute(WORKLOAD, {}, today)[2]
+        proj = projection(bars, date(2026, 12, 2), today)
+        self.assertEqual(proj["elapsed"], 6)                      # Wed 2 to Mon 7 Dec, weekend included
+        self.assertAlmostEqual(proj["weeks"], 6 / (4 / 6 * 7))     # 6 days left at 4 done in 6 days
+        self.assertAlmostEqual(proj["x"], 1 + 1 / 7)               # starts from today's point
+
+
+class Tiles(unittest.TestCase):
+    def test_work_left_shows_the_sum(self):
+        last = {"remaining": 83, "burned": 35, "added": 13, "removed": 0}
+        left, done, net, sums = tile_figures(last, 105)
+        self.assertEqual((left, done, net), (79, 33, 12))
+        self.assertEqual(sums, "of the original plan: 100% + 12% added − 33% done")
+
+    def test_sum_holds_despite_rounding(self):
+        # 1/3 rounds down three times over: done is derived so the sum still comes out exactly.
+        last = {"remaining": 200, "burned": 101, "added": 1, "removed": 0}
+        left, done, net, _ = tile_figures(last, 300)
+        self.assertEqual(100 + net - done, left)
+
+    def test_net_removal_is_shown_as_removed(self):
+        last = {"remaining": 40, "burned": 50, "added": 0, "removed": 10}
+        self.assertEqual(tile_figures(last, 100)[3], "of the original plan: 100% − 10% removed − 50% done")
+
+    def test_no_scope_change_is_left_out(self):
+        last = {"remaining": 60, "burned": 40, "added": 0, "removed": 0}
+        self.assertEqual(tile_figures(last, 100)[3], "of the original plan: 100% − 40% done")
 
 
 if __name__ == "__main__":

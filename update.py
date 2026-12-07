@@ -302,11 +302,14 @@ def compute(workload, status, today):
                 "burned": burned, "added": added, "removed": removed,
                 "orig_left": orig_left, "added_left": added_left}
 
-    bars = [{"label": "Start", "end": baseline_date, **bar_at(baseline_date)}]
+    # x is the point's position on the chart, in weeks: a complete week at its end, the current week
+    # at today (so a week that has just begun isn't drawn as a week without progress).
+    bars = [{"label": "Start", "end": baseline_date, "x": 0, **bar_at(baseline_date)}]
     for n, end in enumerate(week_ends(baseline_date, today), start=1):
         partial = end > today
         point = bar_at(min(end, today))
-        bars.append({"label": f"Week {n}", "end": end, "partial": partial, **point})
+        x = n - (end - today).days / 7 if partial else n
+        bars.append({"label": f"Week {n}", "end": end, "partial": partial, "x": x, **point})
     return rows, baseline, bars, warnings
 
 
@@ -315,15 +318,6 @@ def static_text(name):
     raw = (HERE / "text" / f"{name}.txt").read_text(encoding="utf-8")
     paras = [" ".join(p.split()) for p in re.split(r"\n\s*\n", raw) if p.strip()]
     return "".join(f"<p>{p}</p>" for p in paras)
-
-
-def weekdays_between(start, end):
-    """Weekdays from start to end, both included."""
-    n, d = 0, start
-    while d <= end:
-        n += d.weekday() < 5
-        d += timedelta(days=1)
-    return n
 
 
 def issue_link(ref):
@@ -340,25 +334,35 @@ def pct(days, baseline):
     return round(days / baseline * 100)
 
 
+def tile_figures(last, baseline):
+    """The headline tiles' percentages of the original plan (left, done, net scope change) and the
+    work-left tile's explanation, which shows how they fit together. Done is derived from the other
+    two, so the sum shown always comes out exactly despite rounding."""
+    left, net = pct(last["remaining"], baseline), pct(last["added"] - last["removed"], baseline)
+    done = 100 + net - left
+    scope = f" + {net}% added" if net > 0 else f" − {-net}% removed" if net < 0 else ""
+    return left, done, net, f"of the original plan: 100%{scope} − {done}% done"
+
+
 # Forecast assumptions (working days are 1/5 of a week). From the Dec 1 planning: a beta release takes
 # 2 working days and the final release 3. The feedback period's length is decided when beta.6 is out;
 # until then this is a guess.
 RELEASE_DAYS = 2          # making one release (beta.6, then 4.0)
 FEEDBACK_WEEKS = 2        # between beta.6 and 4.0: users review beta.6 and we fix what they find
 BETA_RELEASE_WEEKS = FINAL_RELEASE_WEEKS = RELEASE_DAYS / 5
-EARLY_DAYS = 10           # fewer working days of data than this: say the forecast is unreliable
+EARLY_DAYS = 14           # fewer days since work began than this (two weeks): say the forecast is unreliable
 
 
 def projection(bars, work_start, today):
     """Where the forecast line starts (the last point, in week units on the chart's axis) and how many
     weeks it runs until no work is left at the average rate so far; None if there's no rate yet."""
     last = bars[-1]
-    elapsed = weekdays_between(work_start, today)
-    rate = last["burned"] / elapsed if elapsed else 0          # days of work per working day
+    # Calendar days, weekends included: work gets done at weekends too.
+    elapsed = (today - work_start).days + 1
+    rate = last["burned"] / elapsed if elapsed > 0 else 0      # days of work per calendar day
     if not rate or not last["remaining"]:
         return None
-    # Starts at the last point as drawn (a partial week is drawn at its week's end).
-    return {"x": len(bars) - 1, "weeks": last["remaining"] / (rate * 5), "rate": rate, "elapsed": elapsed}
+    return {"x": last["x"], "weeks": last["remaining"] / (rate * 7), "rate": rate, "elapsed": elapsed}
 
 
 def area_svg(bars, baseline, narrow=False, proj=None):
@@ -368,9 +372,9 @@ def area_svg(bars, baseline, narrow=False, proj=None):
     width, height = (360, 280) if narrow else (720, 340)
     left, right, top_pad, bottom_pad = (40, 36, 16, 34) if narrow else (48, 56, 20, 40)
     p = lambda d: d / baseline * 100
-    pts = [{"orig": p(b["orig_left"]),
+    pts = [{"x": b["x"], "orig": p(b["orig_left"]),
             "added": p(b["added_left"]), "removed": b["removed"]} for b in bars]
-    n = max(len(pts) - 1, 10)
+    n = max(math.ceil(pts[-1]["x"]), 10)
     if proj:
         beta = proj["x"] + proj["weeks"] + BETA_RELEASE_WEEKS
         final = beta + FEEDBACK_WEEKS + FINAL_RELEASE_WEEKS
@@ -385,22 +389,23 @@ def area_svg(bars, baseline, narrow=False, proj=None):
                      f'<text x="{left - 6}" y="{y(v) + 4:.1f}" class="tick" text-anchor="end">{v}%</text>')
 
     def band(lower, upper, cls):
-        top = " ".join(f"{x(i):.1f},{y(upper(q)):.1f}" for i, q in enumerate(pts))
-        bottom = " ".join(f"{x(i):.1f},{y(lower(q)):.1f}" for i, q in reversed(list(enumerate(pts))))
+        top = " ".join(f"{x(q['x']):.1f},{y(upper(q)):.1f}" for q in pts)
+        bottom = " ".join(f"{x(q['x']):.1f},{y(lower(q)):.1f}" for q in reversed(pts))
         return f'<polygon points="{top} {bottom}" class="{cls}"/>'
 
     parts.append(band(lambda q: 0, lambda q: q["orig"], "a-orig"))
     parts.append(band(lambda q: q["orig"], lambda q: q["orig"] + q["added"], "a-added"))
-    edge = " ".join(f"{x(i):.1f},{y(q['orig'] + q['added']):.1f}" for i, q in enumerate(pts))
+    edge = " ".join(f"{x(q['x']):.1f},{y(q['orig'] + q['added']):.1f}" for q in pts)
     parts.append(f'<polyline points="{edge}" class="edge"/>')
     for i in range(1, len(pts)):
         step = pts[i]["removed"] - pts[i - 1]["removed"]
         if step > 0:
-            parts.append(f'<line x1="{x(i):.1f}" x2="{x(i):.1f}" y1="{y(hi - 2):.1f}" y2="{y(0):.1f}" class="marker"/>'
-                         f'<text x="{x(i) + 4:.1f}" y="{y(hi - 2) + 12:.1f}" class="marker-label">'
+            mx = x(pts[i]["x"])
+            parts.append(f'<line x1="{mx:.1f}" x2="{mx:.1f}" y1="{y(hi - 2):.1f}" y2="{y(0):.1f}" class="marker"/>'
+                         f'<text x="{mx + 4:.1f}" y="{y(hi - 2) + 12:.1f}" class="marker-label">'
                          f'−{p(step):.0f}% removed from the plan</text>')
     last = pts[-1]
-    lx, ly = x(len(pts) - 1), y(last["orig"] + last["added"])
+    lx, ly = x(last["x"]), y(last["orig"] + last["added"])
     parts.append(f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="3.5" class="dot"/>'
                  f'<text x="{lx + 6:.1f}" y="{ly - 6:.1f}" class="value">{last["orig"] + last["added"]:.0f}%</text>')
     # Every week is labelled, centred between its tick marks (a week runs from one tick to the next).
@@ -438,9 +443,9 @@ def area_svg(bars, baseline, narrow=False, proj=None):
                      (False, "the release and fix any bugs that arise.")]
         lines = [(b, True, t) for b, t in lines]
         if proj["elapsed"] < EARLY_DAYS:
-            days = f'{proj["elapsed"]} working day{"s" if proj["elapsed"] != 1 else ""}'
-            lines += ([(False, "warn", "Early estimate, with only"), (False, "warn", f"{days} of data.")] if narrow
-                      else [(False, "warn", f"Early estimate, with only {days} of data.")])
+            days = f'{proj["elapsed"]} day{"s" if proj["elapsed"] != 1 else ""}'
+            lines += ([(False, "warn", "Early estimate, with only"), (False, "warn", f"{days} since work began.")]
+                      if narrow else [(False, "warn", f"Early estimate, with only {days} since work began.")])
         fs, lh, cw, ind = (10, 13, 5.4, 9) if narrow else (12, 16, 6.3, 11)
         aw = max(len(t) * cw + (ind if indent is True else 0) for _, indent, t in lines) + 16
         ah = (len(lines) + 1) * lh + 10
@@ -571,13 +576,13 @@ def write_page(path, rows, baseline, bars, warnings, today, workload, logo_path)
     import base64
     people = workload.get("people", {})
     last = bars[-1]
-    net = last["added"] - last["removed"]
     logo = base64.b64encode(logo_path.read_bytes()).decode("ascii")
     engine = base64.b64encode((HERE / "engine-team.png").read_bytes()).decode("ascii")
-    net_pct = pct(net, baseline)
+    left_pct, done_pct, net_pct, sums = tile_figures(last, baseline)
     tiles = [
-        (f"{pct(last['remaining'], baseline)}%", "work left", "of the original plan, including added work"),
-        (f"{pct(last['burned'], baseline)}%", "work done", "of the original plan, including added work"),
+        # Each term ("+ 12% added") stays on one line, so the sum wraps only between terms.
+        (f"{left_pct}%", "work left", re.sub(r"([+−]) (\d+%) (\w+)", r"\1&nbsp;\2&nbsp;\3", sums)),
+        (f"{done_pct}%", "work done", "of the original plan plus added work"),
         (f"{net_pct:+}%" if net_pct else "0%", "scope change", "net work added since the start, as a share of the original plan"),
     ]
     tile_html = "".join(f'<div class="tile"><div class="main"><div class="figure">{v}</div>'
@@ -595,7 +600,7 @@ def write_page(path, rows, baseline, bars, warnings, today, workload, logo_path)
         legend += '<span style="background:var(--added)"></span>Added work left'
     if proj:
         legend += (f'<i class="fc"><span style="border-top:2px dashed var(--scope);width:16px;height:0;vertical-align:4px"></span>'
-                   f'Forecast at the average rate so far, {proj["rate"]:.1f} days of work a day</i>')
+                   'Forecast at the average rate so far</i>')
     if last["removed"]:
         legend += '<span style="border-left:2px dashed var(--muted);width:0;height:12px"></span>Work removed from the plan'
     # Public part: the burndown with its explanation beside it (below it on narrow screens).
@@ -711,7 +716,7 @@ svg {{ width:100%; height:auto; display:block; }}
 .card h3 {{ font-size:14px; margin:12px 0 4px; }}
 .legend {{ font-size:13px; color:var(--muted); }}
 .legend span {{ display:inline-block; width:12px; height:12px; margin:0 6px 0 14px; vertical-align:-1px; }}
-.legend span:first-child {{ margin-left:0; }}
+.legend > span:first-child {{ margin-left:0; }}
 @media (min-width: 1280px) {{ .wrap {{ max-width:1600px; }} body {{ font-size:16px; }} header h1 {{ font-size:26px; }} .figure {{ font-size:38px; }} .card h2 {{ font-size:18px; }} table {{ font-size:15px; }} header img, header img.engine {{ width:96px; height:96px; }} }}
 footer {{ color:var(--muted); font-size:13px; border-top:1px solid var(--line); margin-top:28px; padding:12px 0 24px; }}
 </style></head><body>
