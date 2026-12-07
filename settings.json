@@ -24,14 +24,15 @@
         "4.0.0"
       ],
       "nunit/vs-project-loader": [
-        "4.0"
+        "4.0.0"
       ],
       "nunit/NUnit.Cake.Recipe": [
         "2.0.0-beta.6",
         "2.0.0-beta.7"
       ],
       "nunit/nunit.agent.core": [
-        "4.0.0-beta.7"
+        "4.0.0-beta.7",
+        "4.0.0-beta.8"
       ],
       "nunit/nunit-v2-framework-driver": [
         "4.0.0-beta.1"
