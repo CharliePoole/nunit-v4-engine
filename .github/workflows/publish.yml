@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
     steps:
       # Always the latest main, not the commit that started the run: a re-run then starts from any
       # estimates.json an earlier attempt already pushed, instead of having its own push rejected.
@@ -68,5 +68,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+      # The deploy sometimes looks for the uploaded site before GitHub has registered it
+      # ("No artifacts named github-pages"), though it's there seconds later. So retry once.
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Wait before retrying the deploy
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy_retry
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
