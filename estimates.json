@@ -7,7 +7,11 @@
     "days": 1
   },
   "nunit/NUnit.Cake.Recipe#141": {
-    "days": 4
+    "days": 0,
+    "removed": {
+      "date": "2026-12-09",
+      "reason": "Work moved to nunit-console 1994"
+    }
   },
   "nunit/NUnit.Cake.Recipe#142": {
     "days": 4
@@ -92,6 +96,9 @@
   },
   "nunit/nunit-console#1986": {
     "days": 1
+  },
+  "nunit/nunit-console#1994": {
+    "days": 4
   },
   "nunit/nunit-console#522": {
     "days": 2
