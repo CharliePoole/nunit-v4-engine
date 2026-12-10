@@ -302,10 +302,14 @@ def compute(workload, status, today):
                 "burned": burned, "added": added, "removed": removed,
                 "orig_left": orig_left, "added_left": added_left}
 
-    # x is the point's position on the chart, in weeks: a complete week at its end, the current week
-    # at today (so a week that has just begun isn't drawn as a week without progress).
-    bars = [{"label": "Start", "end": baseline_date, "x": 0, **bar_at(baseline_date)}]
-    for n, end in enumerate(week_ends(baseline_date, today), start=1):
+    # x is the point's position on the chart, in weeks from the Monday that begins week 1, each point
+    # at the end of its day: Start at the end of the baseline day (week 1 is short when work began
+    # mid-week), a complete week at its end, the current week at today (so a week that has just begun
+    # isn't drawn as a week without progress).
+    ends = week_ends(baseline_date, today)
+    start_x = 1 - (ends[0] - baseline_date).days / 7
+    bars = [{"label": "Start", "end": baseline_date, "x": start_x, **bar_at(baseline_date)}]
+    for n, end in enumerate(ends, start=1):
         partial = end > today
         point = bar_at(min(end, today))
         x = n - (end - today).days / 7 if partial else n

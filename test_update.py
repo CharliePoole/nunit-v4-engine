@@ -152,8 +152,23 @@ WORKLOAD = {"baseline_date": "2026-12-01", "work_start": "2026-12-02",
 
 class ChartPositions(unittest.TestCase):
     def test_complete_weeks_are_drawn_at_their_ends(self):
+        bars = compute(WORKLOAD, {}, date(2026, 12, 14))[2]
+        self.assertEqual([b["x"] for b in bars[1:3]], [1, 2])
+
+    def test_start_is_drawn_at_the_end_of_the_baseline_day(self):
+        # Week 1 runs from Monday 30 Nov; the baseline is the end of Tuesday 1 Dec, 2 days in.
         bars = compute(WORKLOAD, {}, date(2026, 12, 7))[2]
-        self.assertEqual([b["x"] for b in bars[:2]], [0, 1])
+        self.assertAlmostEqual(bars[0]["x"], 2 / 7)
+
+    def test_forecast_continues_the_slope_so_far(self):
+        # The forecast runs at the average rate since work began, so its slope on the chart matches
+        # the straight line from Start to today's point.
+        today = date(2026, 12, 7)
+        bars = compute(WORKLOAD, {}, today)[2]
+        proj = projection(bars, date(2026, 12, 2), today)
+        start, last = bars[0], bars[-1]
+        so_far = (start["remaining"] - last["remaining"]) / (last["x"] - start["x"])
+        self.assertAlmostEqual(so_far, last["remaining"] / proj["weeks"])
 
     def test_current_week_is_drawn_at_today(self):
         # Monday 7 Dec is the first day of week 2 (weeks end on Sundays).
