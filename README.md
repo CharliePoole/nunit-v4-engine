@@ -14,12 +14,17 @@ It's a temporary repository, kept for the life of the 4.0 project.
   writes `progress.html`, plus `status.md` and `status.json` for local use.
 - `settings.json` holds the baseline date, the start of work, display names, which project to read, and
   which of its views the warnings open (`"view"`: the one showing the fields the fixes need).
-- `settings.json` also lists the 4.0 milestones. Each run compares them with the project and shows a
-  "Needs attention" warning for: an issue in a scope milestone that isn't in the project (unless it
-  closed before the baseline); a project item whose issue has left those milestones; an issue in a listed
-  milestone that was closed without action (not planned, duplicate, or labelled Won't Fix, Duplicate or
-  Invalid); and a release milestone with a two-part version. When a milestone rolls over (for example
-  recipe 2.0.0-beta.7 to beta.8), add the new one to `settings.json`.
+- `settings.json` also gives, for each repo, the range of milestones that count for 4.0, in semver
+  order (4.0.0-beta.7 < 4.0.0-beta.100 < 4.0.0). `from` is included. `before` is excluded: use it for
+  repos with a beta cycle, so that betas added later count without a change here, and the release
+  milestone itself (which holds only work found by reviewing the final beta) is accepted for project
+  items without counting as scope. `through` is included: use it for repos that release the target
+  directly, such as the agents and loaders. Names that aren't versions never count. Each run compares
+  the counted milestones with the project and shows a "Needs attention" warning for: an issue in a
+  counted milestone that isn't in the project (unless it closed before the baseline); a project item
+  whose issue is in no counted milestone; an issue in a counted milestone that was closed without action
+  (not planned, duplicate, or labelled Won't Fix, Duplicate or Invalid); and an open release milestone
+  with a two-part version. `no_milestone` lists project items allowed to have no milestone.
 - The page opens in the public view. `#team` adds the board, the scope changes and a Maintenance card
   (the warnings, each linked to where it's fixed, and how to refresh the page); `#forecast` adds only the
   forecast button. The browser remembers the last view asked for; `#public` forgets it.

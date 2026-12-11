@@ -3,12 +3,12 @@
 import unittest
 from datetime import date, datetime, timezone
 
-from update import (ProjectFix, check_baseline, check_milestones, compute, project_url, tile_figures, projection,
+from update import (ProjectFix, check_baseline, fetch_milestones, milestone_role, version_key, estimate_changes, check_milestones, compute, project_url, tile_figures, projection,
                     updated_text, warning_html)
 
 CONFIG = {
-    "scope": {"nunit/console": ["4.0.0-beta.6"], "nunit/loader": ["4.0"]},
-    "also_checked": {"nunit/console": ["4.0.0"]},
+    "ranges": {"nunit/console": {"from": "4.0.0-beta.6", "before": "4.0.0"},
+               "nunit/loader": {"from": "4.0.0", "through": "4.0.0"}},
     "no_milestone": ["nunit/console#7"],
 }
 BASELINE = date(2026, 12, 1)
@@ -51,7 +51,7 @@ class InScopeButNotInProject(unittest.TestCase):
         recent = issue(1, "CLOSED", "COMPLETED", "2026-12-04T10:00:00Z")
         self.assertEqual(len(check(data=milestones(console_beta=[recent]))), 1)
 
-    def test_also_checked_milestone_is_not_scope(self):
+    def test_release_milestone_is_not_scope(self):
         self.assertEqual(check(data=milestones(console_final=[issue(1)])), [])
 
 
@@ -79,6 +79,104 @@ class ProjectItemOutsideScope(unittest.TestCase):
 
     def test_item_without_an_issue_is_not_flagged(self):
         self.assertEqual(check([{"title": "Housekeeping", "days": 2}]), [])
+
+
+class VersionOrder(unittest.TestCase):
+    def test_beta_numbers_compare_as_numbers(self):
+        self.assertLess(version_key("4.0.0-beta.7"), version_key("4.0.0-beta.100"))
+
+    def test_final_comes_after_its_prereleases(self):
+        self.assertLess(version_key("4.0.0-beta.102"), version_key("4.0.0"))
+        self.assertLess(version_key("4.0.0"), version_key("4.0.1-beta.1"))
+
+    def test_two_part_version_is_the_same_as_three(self):
+        self.assertEqual(version_key("4.0"), version_key("4.0.0"))
+
+    def test_names_that_are_not_versions_have_no_key(self):
+        self.assertIsNone(version_key("4.0-Plus: Future Ideas"))
+        self.assertIsNone(version_key("Backlog"))
+
+
+class VersionRanges(unittest.TestCase):
+    BEFORE = {"from": "4.0.0-beta.6", "before": "4.0.0"}
+    THROUGH = {"from": "4.1.5", "through": "4.2.0"}
+
+    def test_from_is_included(self):
+        self.assertEqual(milestone_role("4.0.0-beta.6", self.BEFORE), "scope")
+
+    def test_earlier_milestone_is_out(self):
+        self.assertIsNone(milestone_role("4.0.0-beta.5", self.BEFORE))
+
+    def test_betas_added_later_are_in(self):
+        self.assertEqual(milestone_role("4.0.0-beta.9", self.BEFORE), "scope")
+
+    def test_before_bound_is_the_release_milestone(self):
+        self.assertEqual(milestone_role("4.0.0", self.BEFORE), "release")
+
+    def test_later_release_is_out(self):
+        self.assertIsNone(milestone_role("4.0.1", self.BEFORE))
+
+    def test_through_bound_is_scope(self):
+        self.assertEqual(milestone_role("4.2.0", self.THROUGH), "scope")
+        self.assertEqual(milestone_role("4.1.6", self.THROUGH), "scope")
+        self.assertIsNone(milestone_role("4.2.1", self.THROUGH))
+
+    def test_names_that_are_not_versions_never_count(self):
+        self.assertIsNone(milestone_role("4.0-Optional", self.BEFORE))
+
+    def test_repo_without_a_range_counts_nothing(self):
+        self.assertIsNone(milestone_role("4.0.0-beta.6", None))
+
+
+class FetchByRange(unittest.TestCase):
+    def test_reads_every_milestone_and_keeps_those_in_range(self):
+        calls = []
+
+        def fake(args):
+            calls.append(args)
+            if args[0] == "api":
+                return [{"title": t, "state": s} for t, s in
+                        [("4.0.0-beta.5", "closed"), ("4.0.0-beta.6", "closed"), ("4.0.0-beta.7", "open"),
+                         ("4.0.0", "open"), ("4.1.0", "open"), ("4.0-Plus: Future Ideas", "open")]]
+            return []
+
+        import update
+        saved, update.gh_json = update.gh_json, fake
+        try:
+            data = fetch_milestones({"ranges": {"nunit/console": {"from": "4.0.0-beta.6", "before": "4.0.0"}}})
+        finally:
+            update.gh_json = saved
+        self.assertIn("state=all", calls[0][1])
+        self.assertEqual(sorted(data["issues"]["nunit/console"]), ["4.0.0", "4.0.0-beta.6", "4.0.0-beta.7"])
+        self.assertEqual(data["open"]["nunit/console"], ["4.0.0-beta.7", "4.0.0", "4.1.0", "4.0-Plus: Future Ideas"])
+
+
+class RangesInTheChecks(unittest.TestCase):
+    def test_item_in_a_later_beta_is_not_flagged(self):
+        items = [{"ref": "nunit/console#2", "days": 1}]
+        self.assertEqual(check(items, {"nunit/console#2": {"milestone": "4.0.0-beta.7"}}), [])
+
+    def test_item_in_the_release_milestone_is_not_flagged(self):
+        items = [{"ref": "nunit/console#2", "days": 1}]
+        self.assertEqual(check(items, {"nunit/console#2": {"milestone": "4.0.0"}}), [])
+
+    def test_item_in_an_earlier_beta_is_flagged(self):
+        items = [{"ref": "nunit/console#2", "days": 1}]
+        self.assertEqual(len(check(items, {"nunit/console#2": {"milestone": "4.0.0-beta.5"}})), 1)
+
+    def test_item_outside_the_range_is_not_sent_to_settings(self):
+        items = [{"ref": "nunit/console#2", "days": 1}]
+        [w] = check(items, {"nunit/console#2": {"milestone": "4.1.0"}})
+        self.assertNotIn("settings.json", w)
+        self.assertIn("move it back into a 4.0 milestone", w)
+
+    def test_repo_names_match_without_regard_to_case(self):
+        items = [{"ref": "nunit/Console#2", "days": 1}]
+        self.assertEqual(check(items, {"nunit/Console#2": {"milestone": "4.0.0-beta.7"}}), [])
+
+    def test_item_in_a_repo_without_a_range_is_flagged(self):
+        items = [{"ref": "nunit/other#2", "days": 1}]
+        self.assertEqual(len(check(items, {"nunit/other#2": {"milestone": "4.0.0-beta.1"}})), 1)
 
 
 class ClosedWithoutAction(unittest.TestCase):
@@ -311,3 +409,43 @@ class ProjectLinks(unittest.TestCase):
     def test_issue_missing_from_the_project_links_to_the_project(self):
         [w] = check_milestones([], {}, milestones(console_beta=[issue(5)]), CONFIG, BASELINE, VIEW)
         self.assertEqual(w.url, VIEW)
+
+
+class ProjectChanges(unittest.TestCase):
+    """Notes on changes since the last update: in plain words, with a hint and a link to check them."""
+
+    def test_changed_days(self):
+        [w] = estimate_changes({"nunit/console#10": {"days": 3}},
+                               [{"ref": "nunit/console#10", "days": 4, "project_url": ITEM}], VIEW)
+        self.assertEqual(w, "nunit/console#10: Days changed from 3 to 4 since the last update. "
+                            "If that wasn't intended, change it back.")
+        self.assertEqual(w.url, ITEM)
+
+    def test_several_changes_are_listed_together(self):
+        [w] = estimate_changes({"nunit/console#10": {"days": 2, "provisional": True}},
+                               [{"ref": "nunit/console#10", "days": 3, "added": "2026-12-11"}], VIEW)
+        self.assertEqual(w, "nunit/console#10: Days changed from 2 to 3, the estimate is no longer provisional, "
+                            "and Added was set to 11 Dec since the last update. "
+                            "If that wasn't intended, change it back.")
+
+    def test_new_item(self):
+        [w] = estimate_changes({}, [{"ref": "nunit/agent#25", "days": 4, "provisional": True, "project_url": ITEM}], VIEW)
+        self.assertEqual(w, "nunit/agent#25 was added to the project with 4 Days, provisional. "
+                            "If that wasn't intended, remove it.")
+        self.assertEqual(w.url, ITEM)
+
+    def test_deleted_item(self):
+        [w] = estimate_changes({"nunit/console#20": {"days": 1}}, [], VIEW)
+        self.assertEqual(w, "nunit/console#20 (1 day) was deleted from the project. If that wasn't intended, "
+                            "put it back. To drop planned work, give it a Removed date instead of deleting it.")
+        self.assertEqual(w.url, VIEW)
+
+    def test_removed_date_set(self):
+        [w] = estimate_changes({"nunit/console#10": {"days": 3}},
+                               [{"ref": "nunit/console#10", "days": 3,
+                                 "removed": {"date": "2026-12-09", "reason": "Moved"}}], VIEW)
+        self.assertIn("Removed was set to 09 Dec", w)
+
+    def test_no_change_no_note(self):
+        self.assertEqual(estimate_changes({"nunit/console#10": {"days": 3}},
+                                          [{"ref": "nunit/console#10", "days": 3}], VIEW), [])

@@ -20,8 +20,9 @@ SETTINGS = {
     "baseline_date": "2026-12-01", "work_start": "2026-12-02", "page_repo": "CharliePoole/nunit-v4-engine",
     "people": {"CharliePoole": "Charlie"},
     "project": {"owner": "CharliePoole", "number": 2, "view": 2},
-    "milestones": {"scope": {"nunit/nunit-console": ["4.0.0-beta.6"], "nunit/vs-project-loader": ["4.0"]},
-                   "also_checked": {}, "no_milestone": []},
+    "milestones": {"ranges": {"nunit/nunit-console": {"from": "4.0.0-beta.6", "before": "4.0.0"},
+                              "nunit/vs-project-loader": {"from": "4.0.0", "through": "4.0.0"}},
+                   "no_milestone": []},
 }
 
 # The original plan. nunit-console#17 has left the project.
@@ -103,7 +104,7 @@ def main():
         last_run["nunit/nunit-console#20"] = {"days": 1}
         del last_run["nunit/nunit.agent.core#25"]
         (u.HERE / "estimates.json").write_text(json.dumps(last_run), encoding="utf-8")
-        u.check_estimates(items, warnings)
+        u.check_estimates(items, warnings, view_url)
         u.HERE = HERE
     warnings += u.check_baseline(items, PLAN, no_days, view_url)
     workload = {**SETTINGS, "items": items}

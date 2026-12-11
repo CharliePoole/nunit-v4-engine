@@ -123,24 +123,77 @@ def fetch_items(project, warnings, no_days=None):
         after = page["pageInfo"]["endCursor"]
 
 
-def check_estimates(items, warnings):
+ESTIMATE_FIELDS = ("days", "provisional", "added", "removed", "done")
+
+
+def estimate_record(items):
+    """The estimates as saved in estimates.json: each item's fields that matter, keyed by issue or title."""
+    return {(i.get("ref") or i["title"]): {k: i[k] for k in ESTIMATE_FIELDS if i.get(k) is not None} for i in items}
+
+
+def short_date(value):
+    return f"{date.fromisoformat(value):%d %b}"
+
+
+def field_changes(before, now):
+    """What changed in one item's estimate fields, as phrases ("Days changed from 3 to 4")."""
+    phrases = []
+    if before.get("days") != now.get("days"):
+        phrases.append(f"Days changed from {before.get('days')} to {now.get('days')}")
+    if before.get("provisional") != now.get("provisional"):
+        phrases.append("the estimate is now provisional" if now.get("provisional")
+                       else "the estimate is no longer provisional")
+    for field, label in (("added", "Added"), ("removed", "Removed"), ("done", "Done")):
+        old, new = before.get(field), now.get(field)
+        old, new = [v["date"] if isinstance(v, dict) else v for v in (old, new)]
+        if old == new:
+            continue
+        if old is None:
+            phrases.append(f"{label} was set to {short_date(new)}")
+        elif new is None:
+            phrases.append(f"{label} was cleared (it was {short_date(old)})")
+        else:
+            phrases.append(f"{label} changed from {short_date(old)} to {short_date(new)}")
+    return phrases
+
+
+def joined(phrases):
+    if len(phrases) <= 2:
+        return " and ".join(phrases)
+    return ", ".join(phrases[:-1]) + ", and " + phrases[-1]
+
+
+def estimate_changes(before, items, view_url=None):
+    """Notes on what changed in the project since the last run's copy of the estimates. Usually the
+    change was intended, so each says how to undo it if not, with a link to the item (or the project)."""
+    now = estimate_record(items)
+    urls = {(i.get("ref") or i["title"]): i.get("project_url") for i in items}
+    notes = []
+    for k in sorted(set(before) | set(now)):
+        if before.get(k) == now.get(k):
+            continue
+        if k not in now:
+            days = before[k].get("days")
+            notes.append(fix(f"{k} ({days} day{'s' if days != 1 else ''}) was deleted from the project. If that "
+                             "wasn't intended, put it back. To drop planned work, give it a Removed date instead "
+                             "of deleting it.", view_url))
+        elif k not in before:
+            provisional = ", provisional" if now[k].get("provisional") else ""
+            notes.append(fix(f"{k} was added to the project with {now[k].get('days')} Days{provisional}. "
+                             "If that wasn't intended, remove it.", urls.get(k)))
+        else:
+            notes.append(fix(f"{k}: {joined(field_changes(before[k], now[k]))} since the last update. "
+                             "If that wasn't intended, change it back.", urls.get(k)))
+    return notes
+
+
+def check_estimates(items, warnings, view_url=None):
     """Compare the estimates with the last run's copy (estimates.json, kept in git), so an edit in
     the project is noticed, then save the new copy."""
     path = HERE / "estimates.json"
-    key = lambda i: i.get("ref") or i["title"]
-    keep = ("days", "provisional", "added", "removed", "done")
-    now = {key(i): {k: i[k] for k in keep if i.get(k) is not None} for i in items}
     if path.exists():
-        before = json.loads(path.read_text(encoding="utf-8"))
-        for k in sorted(set(before) | set(now)):
-            if before.get(k) != now.get(k):
-                if k not in now:
-                    warnings.append(f"{k} is no longer in the project (was {before[k]}).")
-                elif k not in before:
-                    warnings.append(f"{k} is new in the project: {now[k]}.")
-                else:
-                    warnings.append(f"{k} changed in the project: {before[k]} -> {now[k]}.")
-    path.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        warnings += estimate_changes(json.loads(path.read_text(encoding="utf-8")), items, view_url)
+    path.write_text(json.dumps(estimate_record(items), indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def check_baseline(items, plan, no_days, view_url=None):
@@ -169,40 +222,67 @@ def check_baseline(items, plan, no_days, view_url=None):
     return warnings
 
 
-def fetch_milestones(config):
-    """For the milestone checks: each repo's open milestone titles, and the issues in each milestone
-    named in settings.json (scope and also_checked)."""
-    named = defaultdict(list)
-    for group in ("scope", "also_checked"):
-        for repo, titles in config.get(group, {}).items():
-            named[repo] += titles
-    data = {"open": {}, "issues": {}}
-    for repo, titles in named.items():
-        data["open"][repo] = [m["title"] for m in gh_json(
-            ["api", f"repos/{repo}/milestones?state=open&per_page=100"])]
-        data["issues"][repo] = {}
-        for title in titles:
-            data["issues"][repo][title] = gh_json(
-                ["issue", "list", "--repo", repo, "--milestone", title, "--state", "all", "--limit", "500",
-                 "--json", "number,title,state,stateReason,closedAt,labels"])
-    return data
-
-
 NO_ACTION_REASONS = {"NOT_PLANNED": "not planned", "DUPLICATE": "a duplicate"}
 NO_ACTION_LABELS = {"won't fix", "wontfix", "duplicate", "invalid"}
 # A release milestone's name: a version, optionally with a pre-release suffix such as -beta.6. Other
 # names (for example "4.0-Plus: Future Ideas") are parking lots and aren't checked.
-VERSION_NAME = re.compile(r"^(\d+(?:\.\d+)*)(?:-(?:alpha|beta|rc|pre|dev)(?:\.\d+)*)?$")
+VERSION_NAME = re.compile(r"^(\d+(?:\.\d+)*)(?:-((?:alpha|beta|rc|pre|dev)(?:\.\d+)*))?$")
+
+
+def version_key(title):
+    """A milestone name's place in semver order (4.0.0-beta.7 < 4.0.0-beta.100 < 4.0.0), or None if it
+    isn't a version. A two-part version sorts as if it had a third part of 0."""
+    match = VERSION_NAME.match(title.strip())
+    if not match:
+        return None
+    numbers = [int(n) for n in match.group(1).split(".")]
+    numbers += [0] * (3 - len(numbers))
+    if match.group(2) is None:
+        return (tuple(numbers), 1, ())
+    parts = tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in match.group(2).split("."))
+    return (tuple(numbers), 0, parts)
+
+
+def milestone_role(title, limits):
+    """How a milestone counts under a repo's range in settings.json: "scope" if it holds 4.0 work
+    (from "from", included, up to "before", excluded, or "through", included); "release" for the
+    "before" bound itself, which holds work found by reviewing the final beta (accepted for project
+    items, but not scope); None otherwise, including names that aren't versions."""
+    key = version_key(title)
+    if key is None or not limits:
+        return None
+    if key < version_key(limits["from"]):
+        return None
+    if "before" in limits:
+        end = version_key(limits["before"])
+        return "scope" if key < end else "release" if key == end else None
+    return "scope" if key <= version_key(limits["through"]) else None
+
+
+def fetch_milestones(config):
+    """For the milestone checks: each listed repo's open milestone titles, and the issues in each of its
+    milestones (open or closed) that its range counts."""
+    data = {"open": {}, "issues": {}}
+    for repo, limits in config.get("ranges", {}).items():
+        milestones = gh_json(["api", f"repos/{repo}/milestones?state=all&per_page=100"])
+        data["open"][repo] = [m["title"] for m in milestones if m["state"] == "open"]
+        data["issues"][repo] = {}
+        for m in milestones:
+            if milestone_role(m["title"], limits):
+                data["issues"][repo][m["title"]] = gh_json(
+                    ["issue", "list", "--repo", repo, "--milestone", m["title"], "--state", "all", "--limit", "500",
+                     "--json", "number,title,state,stateReason,closedAt,labels"])
+    return data
 
 
 def check_milestones(items, status, data, config, baseline, view_url=None):
     """Warnings that keep the project and the 4.0 milestones in step:
     1. an issue in a scope milestone that isn't in the project (unless it closed before the baseline);
-    2. a project item whose issue isn't in a listed milestone (moved out, or the milestone rolled over);
-    3. an issue in a listed milestone that was closed without action (it belongs out of the milestone);
+    2. a project item whose issue isn't in a counted milestone (moved out, or outside its repo's range);
+    3. an issue in a counted milestone that was closed without action (it belongs out of the milestone);
     4. a release milestone whose version has fewer than three parts (the build scripts need three)."""
     warnings = []
-    scope, also = config.get("scope", {}), config.get("also_checked", {})
+    ranges = {repo.lower(): limits for repo, limits in config.get("ranges", {}).items()}
     in_project = {i["ref"].lower() for i in items if "ref" in i}
 
     def no_action(issue):
@@ -215,20 +295,22 @@ def check_milestones(items, status, data, config, baseline, view_url=None):
                 return f"is labelled {label['name']}"
         return None
 
-    for group in (scope, also):
-        for repo, titles in group.items():
-            for title in titles:
-                for issue in data["issues"].get(repo, {}).get(title, []):
-                    ref = f"{repo}#{issue['number']}"
-                    why = no_action(issue)
-                    if why:
-                        warnings.append(f"{ref} {why} but is still in milestone {title}: move it out.")
-                    elif group is scope and ref.lower() not in in_project:
-                        closed = local_date(issue.get("closedAt"))
-                        if closed is None or closed > baseline:
-                            warnings.append(fix(f"{ref} ({issue['title']}) is in milestone {title} but not in the "
-                                                "project: add it with an estimate, or move it out of the milestone.",
-                                                view_url))
+    for repo, by_title in data["issues"].items():
+        for title, issues in by_title.items():
+            role = milestone_role(title, ranges.get(repo.lower()))
+            if role is None:
+                continue
+            for issue in issues:
+                ref = f"{repo}#{issue['number']}"
+                why = no_action(issue)
+                if why:
+                    warnings.append(f"{ref} {why} but is still in milestone {title}: move it out.")
+                elif role == "scope" and ref.lower() not in in_project:
+                    closed = local_date(issue.get("closedAt"))
+                    if closed is None or closed > baseline:
+                        warnings.append(fix(f"{ref} ({issue['title']}) is in milestone {title} but not in the "
+                                            "project: add it with an estimate, or move it out of the milestone.",
+                                            view_url))
 
     exceptions = {r.lower() for r in config.get("no_milestone", [])}
     for item in items:
@@ -239,9 +321,9 @@ def check_milestones(items, status, data, config, baseline, view_url=None):
         if milestone is None:
             warnings.append(fix(f"{item['ref']} is in the project but has no milestone: record it as removed, "
                                 "or put it back in its milestone.", item.get("project_url")))
-        elif milestone not in scope.get(repo, []) + also.get(repo, []):
+        elif milestone_role(milestone, ranges.get(repo.lower())) is None:
             warnings.append(fix(f"{item['ref']} is in the project but its milestone is {milestone}, which isn't "
-                                "a 4.0 milestone: record it as removed, or add the milestone to settings.json.",
+                                "counted for 4.0: record it as removed, or move it back into a 4.0 milestone.",
                                 item.get("project_url")))
 
     for repo, titles in data["open"].items():
@@ -884,9 +966,9 @@ def main():
     project_warnings = []
     no_days = set()
     items = fetch_items(settings["project"], project_warnings, no_days)
-    check_estimates(items, project_warnings)
-    plan = json.loads((HERE / "baseline.json").read_text(encoding="utf-8"))
     view_url = project_url(settings["project"])
+    check_estimates(items, project_warnings, view_url)
+    plan = json.loads((HERE / "baseline.json").read_text(encoding="utf-8"))
     project_warnings += check_baseline(items, plan, no_days, view_url)
     workload = {**settings, "items": items}
     status = fetch_status(workload["items"])
