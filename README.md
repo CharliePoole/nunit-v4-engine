@@ -22,6 +22,10 @@ It's a temporary repository, kept for the life of the 4.0 project.
 - The page opens in the public view. `#team` adds the board, the scope changes and a Maintenance card
   (the warnings, each linked to where it's fixed, and how to refresh the page); `#forecast` adds only the
   forecast button. The browser remembers the last view asked for; `#public` forgets it.
+- `baseline.json` is the original plan: every item and its Days at the baseline. It's written once,
+  never by the workflow. Each run warns when the project disagrees with it: an item with no Added date
+  that isn't in the plan, a planned item with an Added date or different Days, or a planned item that
+  has left the project. Change it only if the plan itself is restated.
 - `estimates.json` is the copy of the estimates as last read. When an estimate changes in the
   project, the next run shows a "Needs attention" warning on the page, then records the new value.
 - `text/` holds the page's static text (see `text/README.txt`).
@@ -38,9 +42,11 @@ Needs Python 3 and the GitHub CLI (`gh`), signed in with the `project` scope
 python update.py
 ```
 
-(`python -m unittest` runs the tests of the milestone checks.)
-
 and open `progress.html`.
+
+`python -m unittest` runs the tests of the checks and the chart. `python examples.py` writes
+`examples.html`, a page with made-up data that gives every warning, for reviewing what they say
+(open it with `#team`); it reads nothing from GitHub.
 
 GitHub pauses scheduled workflows in a public repository after 60 days without a commit. Commits
 here come only from estimate changes, so if the page stops updating, re-enable the workflow in the

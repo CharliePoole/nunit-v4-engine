@@ -1,8 +1,8 @@
 """Refresh the 4.0 tracking views from the GitHub project and GitHub issues.
 
 Usage (from this folder):  python update.py
-Reads settings.json (dates, names, which project, the 4.0 milestones) and the project's items and fields,
-and checks that the project and the milestones agree.
+Reads settings.json (dates, names, which project, the 4.0 milestones), baseline.json (the original plan)
+and the project's items and fields, and checks that the project agrees with the plan and the milestones.
 Writes status.json (what GitHub reported), estimates.json (the estimates as read, to spot edits),
 status.md and progress.html (the page published as index.html).
 Needs the GitHub CLI (gh), signed in with the 'project' scope.
@@ -52,8 +52,9 @@ PROJECT_QUERY = """query($owner:String!,$number:Int!,$after:String){user(login:$
       ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}}}}}}}}"""
 
 
-def fetch_items(project, warnings):
-    """The workload: one entry per project item, in the shape the rest of this script uses."""
+def fetch_items(project, warnings, no_days=None):
+    """The workload: one entry per project item, in the shape the rest of this script uses.
+    Items without Days are left out, with a warning; their labels are added to no_days if given."""
     items, after = [], None
     while True:
         args = ["api", "graphql", "-f", f"query={PROJECT_QUERY}", "-f", f"owner={project['owner']}",
@@ -75,6 +76,8 @@ def fetch_items(project, warnings):
             label = item.get("ref") or item["title"]
             if values.get("Days") is None:
                 warnings.append(f"{label} has no Days in the project, so it isn't counted.")
+                if no_days is not None:
+                    no_days.add(label)
                 continue
             days = values["Days"]
             item["days"] = int(days) if float(days).is_integer() else days
@@ -114,6 +117,31 @@ def check_estimates(items, warnings):
                 else:
                     warnings.append(f"{k} changed in the project: {before[k]} -> {now[k]}.")
     path.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def check_baseline(items, plan, no_days):
+    """Compare the project with the original plan (baseline.json: each item and its Days at the
+    baseline), which the page's baseline must match. Items with no Days already have a warning."""
+    key = lambda i: i.get("ref") or i["title"]
+    planned = plan["items"]
+    found = {key(i): i for i in items}
+    warnings = []
+    for k, item in found.items():
+        if k not in planned:
+            if not item.get("added"):
+                warnings.append(f"{k} has no Added date but isn't in the original plan, so it's counted as "
+                                f"planned work ({item['days']} days). Give it an Added date and a Why added.")
+        elif item.get("added"):
+            warnings.append(f"{k} is in the original plan but has an Added date ({item['added']}). "
+                            "Clear the Added date.")
+        elif item["days"] != planned[k]:
+            warnings.append(f"{k} has {item['days']} Days, but {planned[k]} in the original plan. "
+                            f"Set it back to {planned[k]}: estimates aren't revised.")
+    for k, days in planned.items():
+        if k not in found and k not in no_days:
+            warnings.append(f"{k} ({days} days) is in the original plan but not in the project. "
+                            "Put it back, with a Removed date if it was dropped.")
+    return warnings
 
 
 def fetch_milestones(config):
@@ -823,8 +851,11 @@ def main():
     settings = json.loads((HERE / "settings.json").read_text(encoding="utf-8"))
     today = datetime.now(PACIFIC).date()
     project_warnings = []
-    items = fetch_items(settings["project"], project_warnings)
+    no_days = set()
+    items = fetch_items(settings["project"], project_warnings, no_days)
     check_estimates(items, project_warnings)
+    plan = json.loads((HERE / "baseline.json").read_text(encoding="utf-8"))
+    project_warnings += check_baseline(items, plan, no_days)
     workload = {**settings, "items": items}
     status = fetch_status(workload["items"])
     (HERE / "status.json").write_text(json.dumps({"fetched": str(today), "issues": status}, indent=2),

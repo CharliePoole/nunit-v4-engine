@@ -3,7 +3,7 @@
 import unittest
 from datetime import date, datetime, timezone
 
-from update import check_milestones, compute, tile_figures, projection, updated_text, warning_html
+from update import check_baseline, check_milestones, compute, tile_figures, projection, updated_text, warning_html
 
 CONFIG = {
     "scope": {"nunit/console": ["4.0.0-beta.6"], "nunit/loader": ["4.0"]},
@@ -214,3 +214,53 @@ class Tiles(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+PLAN = {"days": 10, "items": {"nunit/console#1": 4, "nunit/console#2": 6}}
+
+
+class OriginalPlan(unittest.TestCase):
+    def check(self, items, no_days=()):
+        return check_baseline(items, PLAN, set(no_days))
+
+    def test_project_agreeing_with_the_plan_gives_no_warning(self):
+        items = [{"ref": "nunit/console#1", "days": 4}, {"ref": "nunit/console#2", "days": 6},
+                 {"ref": "nunit/console#3", "days": 2, "added": "2026-12-05"}]
+        self.assertEqual(self.check(items), [])
+
+    def test_new_item_without_added_date(self):
+        items = [{"ref": "nunit/console#1", "days": 4}, {"ref": "nunit/console#2", "days": 6},
+                 {"ref": "nunit/agent#25", "days": 4}]
+        [w] = self.check(items)
+        self.assertIn("nunit/agent#25", w)
+        self.assertIn("Added date", w)
+
+    def test_changed_days(self):
+        items = [{"ref": "nunit/console#1", "days": 5}, {"ref": "nunit/console#2", "days": 6}]
+        [w] = self.check(items)
+        self.assertIn("nunit/console#1", w)
+        self.assertIn("5", w)
+        self.assertIn("4", w)
+
+    def test_item_gone_from_the_project(self):
+        [w] = self.check([{"ref": "nunit/console#1", "days": 4}])
+        self.assertIn("nunit/console#2", w)
+        self.assertIn("not in the project", w)
+
+    def test_item_without_days_is_left_to_its_own_warning(self):
+        self.assertEqual(self.check([{"ref": "nunit/console#1", "days": 4}], no_days=["nunit/console#2"]), [])
+
+    def test_planned_item_with_an_added_date(self):
+        items = [{"ref": "nunit/console#1", "days": 4}, {"ref": "nunit/console#2", "days": 6, "added": "2026-12-05"}]
+        [w] = self.check(items)
+        self.assertIn("nunit/console#2", w)
+        self.assertIn("Added date", w)
+
+    def test_removed_item_still_belongs_to_the_plan(self):
+        items = [{"ref": "nunit/console#1", "days": 4},
+                 {"ref": "nunit/console#2", "days": 6, "removed": {"date": "2026-12-05", "reason": "x"}}]
+        self.assertEqual(self.check(items), [])
+
+    def test_item_without_an_issue_is_matched_by_title(self):
+        plan = {"days": 2, "items": {"Release housekeeping": 2}}
+        self.assertEqual(check_baseline([{"title": "Release housekeeping", "days": 2}], plan, set()), [])
