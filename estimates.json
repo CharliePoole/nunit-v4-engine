@@ -118,6 +118,9 @@
   "nunit/nunit.agent.core#21": {
     "days": 6
   },
+  "nunit/nunit.agent.core#25": {
+    "days": 4
+  },
   "nunit/vs-project-loader#68": {
     "days": 8
   }
