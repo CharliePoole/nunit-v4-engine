@@ -119,6 +119,7 @@
     "days": 6
   },
   "nunit/nunit.agent.core#25": {
+    "added": "2026-12-11",
     "days": 4,
     "provisional": true
   },
