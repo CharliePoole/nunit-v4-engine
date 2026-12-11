@@ -19,6 +19,7 @@ FIELD_KIND = {"Days": "number", "Added": "date", "Removed": "date", "Done": "dat
 SETTINGS = {
     "baseline_date": "2026-12-01", "work_start": "2026-12-02", "page_repo": "CharliePoole/nunit-v4-engine",
     "people": {"CharliePoole": "Charlie"},
+    "project": {"owner": "CharliePoole", "number": 2, "view": 2},
     "milestones": {"scope": {"nunit/nunit-console": ["4.0.0-beta.6"], "nunit/vs-project-loader": ["4.0"]},
                    "also_checked": {}, "no_milestone": []},
 }
@@ -63,14 +64,14 @@ MILESTONE_ISSUES = {
 def graphql_page():
     """PROJECT as the project query would return it."""
     nodes = []
-    for label, fields in PROJECT:
+    for n, (label, fields) in enumerate(PROJECT, start=101):
         if "#" in label:
             repo, number = label.split("#")
             content = {"__typename": "Issue", "repository": {"nameWithOwner": repo}, "number": int(number)}
         else:
             content = {"__typename": "DraftIssue", "title": label}
         values = [{"field": {"name": name}, FIELD_KIND.get(name, "text"): value} for name, value in fields.items()]
-        nodes.append({"isArchived": False, "content": content, "fieldValues": {"nodes": values}})
+        nodes.append({"isArchived": False, "databaseId": n, "content": content, "fieldValues": {"nodes": values}})
     return {"data": {"user": {"projectV2": {"items": {"nodes": nodes, "pageInfo": {"hasNextPage": False}}}}}}
 
 
@@ -90,7 +91,8 @@ def status_of(items):
 def main():
     u.gh_json = lambda args: graphql_page()          # fetch_items reads the made-up project
     warnings, no_days = [], set()
-    items = u.fetch_items({"owner": "x", "number": 1}, warnings, no_days)
+    items = u.fetch_items(SETTINGS["project"], warnings, no_days)
+    view_url = u.project_url(SETTINGS["project"])
     # The one-off changes, against a made-up copy of the last run's estimates.
     with tempfile.TemporaryDirectory() as tmp:
         u.HERE = Path(tmp)
@@ -103,12 +105,12 @@ def main():
         (u.HERE / "estimates.json").write_text(json.dumps(last_run), encoding="utf-8")
         u.check_estimates(items, warnings)
         u.HERE = HERE
-    warnings += u.check_baseline(items, PLAN, no_days)
+    warnings += u.check_baseline(items, PLAN, no_days, view_url)
     workload = {**SETTINGS, "items": items}
     status = status_of(items)
     rows, baseline, bars, compute_warnings = u.compute(workload, status, TODAY)
     warnings += compute_warnings + u.check_milestones(
-        items, status, MILESTONE_ISSUES, SETTINGS["milestones"], date.fromisoformat(SETTINGS["baseline_date"]))
+        items, status, MILESTONE_ISSUES, SETTINGS["milestones"], date.fromisoformat(SETTINGS["baseline_date"]), view_url)
     u.write_page(HERE / "examples.html", rows, baseline, bars, warnings, TODAY, workload, HERE / "nunit_256.png")
     for w in warnings:
         print("CHECK:", w)

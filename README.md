@@ -12,7 +12,8 @@ It's a temporary repository, kept for the life of the 4.0 project.
   (fields Days, Estimate, Added, Why added, Removed, Why removed, Done, Note).
 - `update.py` reads the project and each issue's state (closed, draft or ready pull request) and
   writes `progress.html`, plus `status.md` and `status.json` for local use.
-- `settings.json` holds the baseline date, the start of work, display names and which project to read.
+- `settings.json` holds the baseline date, the start of work, display names, which project to read, and
+  which of its views the warnings open (`"view"`: the one showing the fields the fixes need).
 - `settings.json` also lists the 4.0 milestones. Each run compares them with the project and shows a
   "Needs attention" warning for: an issue in a scope milestone that isn't in the project (unless it
   closed before the baseline); a project item whose issue has left those milestones; an issue in a listed

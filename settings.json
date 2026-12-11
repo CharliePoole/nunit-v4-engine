@@ -11,7 +11,8 @@
   },
   "project": {
     "owner": "CharliePoole",
-    "number": 2
+    "number": 2,
+    "view": 2
   },
   "page_repo": "CharliePoole/nunit-v4-engine",
   "milestones": {

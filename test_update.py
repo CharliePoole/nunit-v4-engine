@@ -3,7 +3,8 @@
 import unittest
 from datetime import date, datetime, timezone
 
-from update import check_baseline, check_milestones, compute, tile_figures, projection, updated_text, warning_html
+from update import (ProjectFix, check_baseline, check_milestones, compute, project_url, tile_figures, projection,
+                    updated_text, warning_html)
 
 CONFIG = {
     "scope": {"nunit/console": ["4.0.0-beta.6"], "nunit/loader": ["4.0"]},
@@ -264,3 +265,49 @@ class OriginalPlan(unittest.TestCase):
     def test_item_without_an_issue_is_matched_by_title(self):
         plan = {"days": 2, "items": {"Release housekeeping": 2}}
         self.assertEqual(check_baseline([{"title": "Release housekeeping", "days": 2}], plan, set()), [])
+
+
+VIEW = "https://github.com/users/me/projects/2/views/2"
+ITEM = VIEW + "?pane=issue&itemId=77"
+
+
+class ProjectLinks(unittest.TestCase):
+    """Warnings fixed in the project link to the item there, or to the project when there's no item."""
+
+    def test_project_url(self):
+        project = {"owner": "me", "number": 2, "view": 2}
+        self.assertEqual(project_url(project), VIEW)
+        self.assertEqual(project_url(project, 77), ITEM)
+
+    def test_project_fix_is_shown_with_a_link_to_the_project(self):
+        html = warning_html(ProjectFix("nunit/a#1 has no Days.", ITEM))
+        self.assertIn(f'<a href="{ITEM.replace("&", "&amp;")}">Open in the project</a>', html)
+
+    def test_other_warnings_have_no_project_link(self):
+        self.assertNotIn("Open in the project", warning_html("nunit/a#1 is new."))
+
+    def test_baseline_warning_links_to_the_item(self):
+        items = [{"ref": "nunit/console#1", "days": 4}, {"ref": "nunit/console#2", "days": 6},
+                 {"ref": "nunit/agent#25", "days": 4, "project_url": ITEM}]
+        [w] = check_baseline(items, PLAN, set(), VIEW)
+        self.assertEqual(w.url, ITEM)
+
+    def test_baseline_item_gone_from_the_project_links_to_the_project(self):
+        [w] = check_baseline([{"ref": "nunit/console#1", "days": 4}], PLAN, set(), VIEW)
+        self.assertEqual(w.url, VIEW)
+
+    def test_closed_as_not_planned_links_to_the_item(self):
+        workload = {"baseline_date": "2026-12-01", "items": [{"ref": "nunit/console#1", "days": 4, "project_url": ITEM}]}
+        status = {"nunit/console#1": {"state": "CLOSED", "reason": "NOT_PLANNED", "closed": "2026-12-03",
+                                      "open_prs": [], "assignees": []}}
+        [w] = compute(workload, status, date(2026, 12, 7))[3]
+        self.assertEqual(w.url, ITEM)
+
+    def test_item_without_milestone_links_to_the_item(self):
+        [w] = check_milestones([{"ref": "nunit/console#3", "days": 2, "project_url": ITEM}],
+                               {"nunit/console#3": {"milestone": None}}, milestones(), CONFIG, BASELINE, VIEW)
+        self.assertEqual(w.url, ITEM)
+
+    def test_issue_missing_from_the_project_links_to_the_project(self):
+        [w] = check_milestones([], {}, milestones(console_beta=[issue(5)]), CONFIG, BASELINE, VIEW)
+        self.assertEqual(w.url, VIEW)

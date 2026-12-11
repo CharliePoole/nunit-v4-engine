@@ -43,13 +43,34 @@ def local_date(iso):
 
 
 PROJECT_QUERY = """query($owner:String!,$number:Int!,$after:String){user(login:$owner){projectV2(number:$number){
-  items(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{isArchived
+  items(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{isArchived databaseId
     content{__typename ... on Issue{number repository{nameWithOwner}} ... on DraftIssue{title}}
     fieldValues(first:30){nodes{
       ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}
       ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}
       ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}}
       ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}}}}}}}}"""
+
+
+class ProjectFix(str):
+    """A warning that's fixed in the GitHub project. url opens the item there, or the project's view
+    when there's no item to open."""
+
+    def __new__(cls, text, url=None):
+        warning = super().__new__(cls, text)
+        warning.url = url
+        return warning
+
+
+def fix(text, url):
+    """The warning, as a ProjectFix when there's a project link for it."""
+    return ProjectFix(text, url) if url else text
+
+
+def project_url(project, item_id=None):
+    """The project's view (settings.json "view": the one with the fields the fixes need), or an item in it."""
+    url = f"https://github.com/users/{project['owner']}/projects/{project['number']}/views/{project.get('view', 1)}"
+    return f"{url}?pane=issue&itemId={item_id}" if item_id else url
 
 
 def fetch_items(project, warnings, no_days=None):
@@ -74,8 +95,11 @@ def fetch_items(project, warnings, no_days=None):
             else:
                 item = {"title": content["title"]}
             label = item.get("ref") or item["title"]
+            url = project_url(project, node["databaseId"]) if node.get("databaseId") else None
+            if url:
+                item["project_url"] = url
             if values.get("Days") is None:
-                warnings.append(f"{label} has no Days in the project, so it isn't counted.")
+                warnings.append(fix(f"{label} has no Days in the project, so it isn't counted.", url))
                 if no_days is not None:
                     no_days.add(label)
                 continue
@@ -119,7 +143,7 @@ def check_estimates(items, warnings):
     path.write_text(json.dumps(now, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def check_baseline(items, plan, no_days):
+def check_baseline(items, plan, no_days, view_url=None):
     """Compare the project with the original plan (baseline.json: each item and its Days at the
     baseline), which the page's baseline must match. Items with no Days already have a warning."""
     key = lambda i: i.get("ref") or i["title"]
@@ -129,18 +153,19 @@ def check_baseline(items, plan, no_days):
     for k, item in found.items():
         if k not in planned:
             if not item.get("added"):
-                warnings.append(f"{k} has no Added date but isn't in the original plan, so it's counted as "
-                                f"planned work ({item['days']} days). Give it an Added date and a Why added.")
+                warnings.append(fix(f"{k} has no Added date but isn't in the original plan, so it's counted as "
+                                    f"planned work ({item['days']} days). Give it an Added date and a Why added.",
+                                    item.get("project_url")))
         elif item.get("added"):
-            warnings.append(f"{k} is in the original plan but has an Added date ({item['added']}). "
-                            "Clear the Added date.")
+            warnings.append(fix(f"{k} is in the original plan but has an Added date ({item['added']}). "
+                                "Clear the Added date.", item.get("project_url")))
         elif item["days"] != planned[k]:
-            warnings.append(f"{k} has {item['days']} Days, but {planned[k]} in the original plan. "
-                            f"Set it back to {planned[k]}: estimates aren't revised.")
+            warnings.append(fix(f"{k} has {item['days']} Days, but {planned[k]} in the original plan. "
+                                f"Set it back to {planned[k]}: estimates aren't revised.", item.get("project_url")))
     for k, days in planned.items():
         if k not in found and k not in no_days:
-            warnings.append(f"{k} ({days} days) is in the original plan but not in the project. "
-                            "Put it back, with a Removed date if it was dropped.")
+            warnings.append(fix(f"{k} ({days} days) is in the original plan but not in the project. "
+                                "Put it back, with a Removed date if it was dropped.", view_url))
     return warnings
 
 
@@ -170,7 +195,7 @@ NO_ACTION_LABELS = {"won't fix", "wontfix", "duplicate", "invalid"}
 VERSION_NAME = re.compile(r"^(\d+(?:\.\d+)*)(?:-(?:alpha|beta|rc|pre|dev)(?:\.\d+)*)?$")
 
 
-def check_milestones(items, status, data, config, baseline):
+def check_milestones(items, status, data, config, baseline, view_url=None):
     """Warnings that keep the project and the 4.0 milestones in step:
     1. an issue in a scope milestone that isn't in the project (unless it closed before the baseline);
     2. a project item whose issue isn't in a listed milestone (moved out, or the milestone rolled over);
@@ -201,8 +226,9 @@ def check_milestones(items, status, data, config, baseline):
                     elif group is scope and ref.lower() not in in_project:
                         closed = local_date(issue.get("closedAt"))
                         if closed is None or closed > baseline:
-                            warnings.append(f"{ref} ({issue['title']}) is in milestone {title} but not in the "
-                                            "project: add it with an estimate, or move it out of the milestone.")
+                            warnings.append(fix(f"{ref} ({issue['title']}) is in milestone {title} but not in the "
+                                                "project: add it with an estimate, or move it out of the milestone.",
+                                                view_url))
 
     exceptions = {r.lower() for r in config.get("no_milestone", [])}
     for item in items:
@@ -211,11 +237,12 @@ def check_milestones(items, status, data, config, baseline):
         repo = item["ref"].split("#")[0]
         milestone = status.get(item["ref"], {}).get("milestone")
         if milestone is None:
-            warnings.append(f"{item['ref']} is in the project but has no milestone: record it as removed, "
-                            "or put it back in its milestone.")
+            warnings.append(fix(f"{item['ref']} is in the project but has no milestone: record it as removed, "
+                                "or put it back in its milestone.", item.get("project_url")))
         elif milestone not in scope.get(repo, []) + also.get(repo, []):
-            warnings.append(f"{item['ref']} is in the project but its milestone is {milestone}, which isn't "
-                            "a 4.0 milestone: record it as removed, or add the milestone to settings.json.")
+            warnings.append(fix(f"{item['ref']} is in the project but its milestone is {milestone}, which isn't "
+                                "a 4.0 milestone: record it as removed, or add the milestone to settings.json.",
+                                item.get("project_url")))
 
     for repo, titles in data["open"].items():
         for title in titles:
@@ -286,7 +313,8 @@ def classify(item, status, warnings):
     s = status[item["ref"]]
     if s["state"] == "CLOSED":
         if s["reason"] not in (None, "COMPLETED"):
-            warnings.append(f"{item['ref']} was closed as {s['reason']}: record it as removed, or it counts as done.")
+            warnings.append(fix(f"{item['ref']} was closed as {s['reason']}: record it as removed, or it counts as done.",
+                                item.get("project_url")))
         return "done", date.fromisoformat(s["closed"])
     if any(not p.get("draft") for p in s["open_prs"]):
         return "review", None
@@ -556,7 +584,10 @@ def warning_html(text):
         url = f"https://github.com/{repo}/issues/{number}" if number else f"https://github.com/{repo}/milestones"
         out.append(f'<a href="{url}">{esc(m.group(0))}</a>')
         pos = m.end()
-    return "".join(out) + esc(text[pos:])
+    out.append(esc(text[pos:]))
+    if getattr(text, "url", None):
+        out.append(f' <a href="{esc(text.url)}">Open in the project</a>')
+    return "".join(out)
 
 
 def maintenance_card(warnings, page_repo):
@@ -855,7 +886,8 @@ def main():
     items = fetch_items(settings["project"], project_warnings, no_days)
     check_estimates(items, project_warnings)
     plan = json.loads((HERE / "baseline.json").read_text(encoding="utf-8"))
-    project_warnings += check_baseline(items, plan, no_days)
+    view_url = project_url(settings["project"])
+    project_warnings += check_baseline(items, plan, no_days, view_url)
     workload = {**settings, "items": items}
     status = fetch_status(workload["items"])
     (HERE / "status.json").write_text(json.dumps({"fetched": str(today), "issues": status}, indent=2),
@@ -863,7 +895,7 @@ def main():
     rows, baseline, bars, warnings = compute(workload, status, today)
     config = settings.get("milestones", {})
     warnings = project_warnings + warnings + check_milestones(
-        items, status, fetch_milestones(config), config, date.fromisoformat(settings["baseline_date"]))
+        items, status, fetch_milestones(config), config, date.fromisoformat(settings["baseline_date"]), view_url)
     write_markdown(HERE / "status.md", rows, baseline, bars, warnings, today, workload.get("people", {}))
     write_page(HERE / "progress.html", rows, baseline, bars, warnings, today, workload, HERE / "nunit_256.png")
     last = bars[-1]
