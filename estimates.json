@@ -42,6 +42,11 @@
   "nunit/nunit-console#1607": {
     "days": 0
   },
+  "nunit/nunit-console#1913": {
+    "added": "2026-12-12",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/nunit-console#1939": {
     "days": 1
   },
