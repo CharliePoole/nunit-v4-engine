@@ -1,8 +1,4 @@
 {
-  "Create the nunit-test-extensions repo": {
-    "added": "2026-12-11",
-    "days": 2
-  },
   "Release housekeeping: BREAKING_CHANGES.md, release notes, VERSIONING.md": {
     "days": 2,
     "provisional": true
@@ -119,6 +115,10 @@
     "days": 5
   },
   "nunit/nunit-console#850": {
+    "days": 2
+  },
+  "nunit/nunit-test-extensions#6": {
+    "added": "2026-12-11",
     "days": 2
   },
   "nunit/nunit-v2-framework-driver#53": {
