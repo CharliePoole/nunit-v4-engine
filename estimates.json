@@ -1,4 +1,8 @@
 {
+  "Create the nunit-test-extensions repo": {
+    "added": "2026-12-11",
+    "days": 2
+  },
   "Release housekeeping: BREAKING_CHANGES.md, release notes, VERSIONING.md": {
     "days": 2,
     "provisional": true
