@@ -77,15 +77,12 @@
       "nunit/net11-pluggable-agent": {
         "from": "4.0.0-beta.1",
         "through": "4.0.0"
-      },
-      "nunit/nunit-test-extensions": {
-        "from": "1.0.0-alpha",
-        "through": "1.0.0"
       }
     },
     "no_milestone": [
       "nunit/nunit-console#1939",
-      "nunit/nunit-console#1607"
+      "nunit/nunit-console#1607",
+      "nunit/nunit-test-extensions#6"
     ]
   }
 }
