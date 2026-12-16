@@ -3,7 +3,7 @@
 import unittest
 from datetime import date, datetime, timezone
 
-from update import (ProjectFix, check_baseline, is_optional, release_positions, fetch_milestones, milestone_role, version_key, estimate_changes, check_milestones, compute, project_url, tile_figures, projection,
+from update import (ProjectFix, check_baseline, check_undated, fetch_items, is_optional, release_positions, fetch_milestones, milestone_role, version_key, estimate_changes, check_milestones, compute, project_url, tile_figures, projection,
                     updated_text, warning_html)
 
 CONFIG = {
@@ -370,12 +370,71 @@ class OptionalItems(unittest.TestCase):
     def test_finished_optional_item_asks_to_move_it_to_the_release_milestone(self):
         items = [{"ref": "nunit/console#40", "days": 3, "project_url": ITEM}]
         status = status_for("nunit/console#40", "4.0-Optional", "CLOSED", "2026-12-08", "COMPLETED")
-        [w] = check_milestones(items, status, milestones(), CONFIG, BASELINE, VIEW)
+        data = milestones(open_titles={"nunit/console": ["4.0.0"], "nunit/loader": []})
+        [w] = check_milestones(items, status, data, CONFIG, BASELINE, VIEW)
         self.assertIn("nunit/console#40", w)
-        self.assertIn("move it to milestone 4.0.0", w)
+        self.assertIn("move it to milestone 4.0.0 ", w)
         self.assertIn("set Added to 08 Dec", w)
         self.assertEqual(w.url, ITEM)
 
+
+    def test_finished_before_the_beta_goes_to_the_beta_milestone(self):
+        # The earliest open milestone in the repo's range: the work ships in the next release.
+        items = [{"ref": "nunit/console#40", "days": 3}]
+        status = status_for("nunit/console#40", "4.0-Optional", "CLOSED", "2026-12-08", "COMPLETED")
+        data = milestones(open_titles={"nunit/console": ["4.0.0", "4.0.0-beta.6", "4.0-Optional"], "nunit/loader": []})
+        [w] = check_milestones(items, status, data, CONFIG, BASELINE)
+        self.assertIn("move it to milestone 4.0.0-beta.6 ", w)
+
+
+def project_page(*nodes):
+    return {"data": {"user": {"projectV2": {"items": {"nodes": list(nodes), "pageInfo": {"hasNextPage": False}}}}}}
+
+
+def node(number, days=None):
+    values = [{"field": {"name": "Days"}, "number": days}] if days is not None else []
+    return {"isArchived": False, "databaseId": number,
+            "content": {"__typename": "Issue", "repository": {"nameWithOwner": "nunit/console"}, "number": number},
+            "fieldValues": {"nodes": values}}
+
+
+class ItemsWithoutDays(unittest.TestCase):
+    """Optional items may have no Days until someone starts them; everything else needs Days."""
+
+    def fetch(self, *nodes):
+        import update
+        saved, update.gh_json = update.gh_json, lambda args: project_page(*nodes)
+        try:
+            warnings, undated = [], []
+            items = fetch_items({"owner": "me", "number": 2}, warnings, set(), undated)
+        finally:
+            update.gh_json = saved
+        return items, warnings, undated
+
+    def test_issue_without_days_is_held_back_for_the_status_check(self):
+        items, warnings, undated = self.fetch(node(1, 2), node(40))
+        self.assertEqual([i["ref"] for i in items], ["nunit/console#1"])
+        self.assertEqual(warnings, [])
+        self.assertEqual([i["ref"] for i in undated], ["nunit/console#40"])
+
+    def test_unstarted_optional_item_needs_no_days(self):
+        self.assertEqual(check_undated([{"ref": "nunit/console#40"}], status_for("nunit/console#40", "4.0-Optional")), [])
+
+    def test_started_optional_item_needs_days(self):
+        status = status_for("nunit/console#40", "4.0-Optional")
+        status["nunit/console#40"]["assignees"] = ["simoneb"]
+        [w] = check_undated([{"ref": "nunit/console#40", "project_url": ITEM}], status)
+        self.assertIn("nunit/console#40", w)
+        self.assertIn("Days", w)
+        self.assertEqual(w.url, ITEM)
+
+    def test_finished_optional_item_needs_days(self):
+        status = status_for("nunit/console#40", "4.0-Optional", "CLOSED", "2026-12-08", "COMPLETED")
+        self.assertEqual(len(check_undated([{"ref": "nunit/console#40"}], status)), 1)
+
+    def test_other_item_without_days_is_warned_about(self):
+        [w] = check_undated([{"ref": "nunit/console#41"}], status_for("nunit/console#41", "4.0.0-beta.6"))
+        self.assertIn("has no Days", w)
 
 RELEASE_WORKLOAD = {"baseline_date": "2026-12-01", "work_start": "2026-12-02",
                     "items": [{"title": "Planned", "days": 14, "done": "2026-12-15"},

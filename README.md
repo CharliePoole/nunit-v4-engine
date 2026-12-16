@@ -33,9 +33,11 @@ It's a temporary repository, kept for the life of the 4.0 project.
   the team works.
 - Optional work: an item whose milestone name ends in `-Optional` (such as 4.0-Optional) and has no
   Added date isn't part of the 4.0 commitment. It stays off the chart and the forecast, and off the
-  board until someone starts it (then it's marked "optional" and left out of the column totals). When
-  it's finished it counts as added and done on the day it closed, and the page asks for it to be moved
-  to the release milestone, with that date as Added, so the release notes list it. To commit to an
+  board until someone starts it (then it's marked "optional" and left out of the column totals). It
+  needs no Days until it's started. When it's finished it counts as added and done on the day it
+  closed, and the page asks for it to be moved to the next release's milestone (the earliest open one
+  in the repo's range: beta.6 before it ships, then 4.0.0), with that date as Added, so the release
+  notes list it. To commit to an
   optional item before it's finished (to hold 4.0 for it), give it an Added date.
 - The page opens in the public view. `#team` adds the board, the scope changes and a Maintenance card
   (the warnings, each linked to where it's fixed, and how to refresh the page); `#forecast` adds only the

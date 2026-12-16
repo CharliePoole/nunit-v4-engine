@@ -73,9 +73,11 @@ def project_url(project, item_id=None):
     return f"{url}?pane=issue&itemId={item_id}" if item_id else url
 
 
-def fetch_items(project, warnings, no_days=None):
+def fetch_items(project, warnings, no_days=None, undated=None):
     """The workload: one entry per project item, in the shape the rest of this script uses.
-    Items without Days are left out, with a warning; their labels are added to no_days if given."""
+    Items without Days are left out; their labels are added to no_days if given. Issues among them go
+    to undated if it's given, for check_undated once their status is known (optional items may have no
+    Days until someone starts them); otherwise they get a warning here."""
     items, after = [], None
     while True:
         args = ["api", "graphql", "-f", f"query={PROJECT_QUERY}", "-f", f"owner={project['owner']}",
@@ -99,7 +101,10 @@ def fetch_items(project, warnings, no_days=None):
             if url:
                 item["project_url"] = url
             if values.get("Days") is None:
-                warnings.append(fix(f"{label} has no Days in the project, so it isn't counted.", url))
+                if undated is not None and "ref" in item:
+                    undated.append(item)
+                else:
+                    warnings.append(no_days_warning(item))
                 if no_days is not None:
                     no_days.add(label)
                 continue
@@ -124,6 +129,26 @@ def fetch_items(project, warnings, no_days=None):
 
 
 ESTIMATE_FIELDS = ("days", "provisional", "added", "removed", "done")
+
+
+def no_days_warning(item):
+    label = item.get("ref") or item["title"]
+    return fix(f"{label} has no Days in the project, so it isn't counted.", item.get("project_url"))
+
+
+def check_undated(undated, status):
+    """Warnings for issues without Days. An optional item needs none until someone starts it."""
+    warnings = []
+    for item in undated:
+        s = status.get(item["ref"], {})
+        if is_optional(s.get("milestone")) and not item.get("added"):
+            if s.get("state") == "OPEN" and not s.get("assignees") and not s.get("open_prs"):
+                continue
+            warnings.append(fix(f"{item['ref']} is optional work that has been started but has no Days in the "
+                                "project: estimate it, or it isn't counted when it's finished.", item.get("project_url")))
+        else:
+            warnings.append(no_days_warning(item))
+    return warnings
 
 
 def estimate_record(items):
@@ -335,8 +360,13 @@ def check_milestones(items, status, data, config, baseline, view_url=None):
             # Optional work needs no milestone change until it's finished; then it belongs in the release
             # milestone, so the release notes list it.
             if s.get("state") == "CLOSED" and s.get("reason") in (None, "COMPLETED"):
+                # The next release: the earliest open milestone in the repo's range (beta.6 before it's
+                # released, then 4.0.0), or the range's release if none is open.
                 limits = ranges.get(repo.lower()) or {}
-                release = limits.get("before") or limits.get("through")
+                open_titles = next((t for r, t in data["open"].items() if r.lower() == repo.lower()), [])
+                counted = [t for t in open_titles if milestone_role(t, limits)]
+                release = (min(counted, key=version_key) if counted
+                           else limits.get("before") or limits.get("through"))
                 where = f"milestone {release}" if release else "its 4.0 release milestone"
                 added = "" if item.get("added") else f" and set Added to {short_date(s['closed'])}"
                 warnings.append(fix(f"{item['ref']} was finished in milestone {milestone}: move it to {where}{added}, "
@@ -1054,12 +1084,13 @@ def main():
     settings = json.loads((HERE / "settings.json").read_text(encoding="utf-8"))
     today = datetime.now(PACIFIC).date()
     project_warnings = []
-    no_days = set()
-    items = fetch_items(settings["project"], project_warnings, no_days)
+    no_days, undated = set(), []
+    items = fetch_items(settings["project"], project_warnings, no_days, undated)
     view_url = project_url(settings["project"])
     check_estimates(items, project_warnings, view_url)
     workload = {**settings, "items": items}
-    status = fetch_status(workload["items"])
+    status = fetch_status(workload["items"] + undated)
+    project_warnings += check_undated(undated, status)
     plan = json.loads((HERE / "baseline.json").read_text(encoding="utf-8"))
     project_warnings += check_baseline(items, plan, no_days, view_url, optional_refs(items, status))
     (HERE / "status.json").write_text(json.dumps({"fetched": str(today), "issues": status}, indent=2),
