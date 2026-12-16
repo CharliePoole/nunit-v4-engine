@@ -106,6 +106,7 @@
     "days": 4
   },
   "nunit/nunit-console#2005": {
+    "added": "2026-12-15",
     "days": 2,
     "provisional": true
   },
