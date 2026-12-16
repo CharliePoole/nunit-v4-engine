@@ -105,6 +105,10 @@
   "nunit/nunit-console#1994": {
     "days": 4
   },
+  "nunit/nunit-console#2005": {
+    "days": 2,
+    "provisional": true
+  },
   "nunit/nunit-console#522": {
     "days": 2
   },
