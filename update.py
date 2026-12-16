@@ -196,7 +196,7 @@ def check_estimates(items, warnings, view_url=None):
     path.write_text(json.dumps(estimate_record(items), indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def check_baseline(items, plan, no_days, view_url=None):
+def check_baseline(items, plan, no_days, view_url=None, optional=()):
     """Compare the project with the original plan (baseline.json: each item and its Days at the
     baseline), which the page's baseline must match. Items with no Days already have a warning."""
     key = lambda i: i.get("ref") or i["title"]
@@ -205,7 +205,7 @@ def check_baseline(items, plan, no_days, view_url=None):
     warnings = []
     for k, item in found.items():
         if k not in planned:
-            if not item.get("added"):
+            if not item.get("added") and k not in optional:
                 warnings.append(fix(f"{k} has no Added date but isn't in the original plan, so it's counted as "
                                     f"planned work ({item['days']} days). Give it an Added date and a Why added.",
                                     item.get("project_url")))
@@ -227,6 +227,18 @@ NO_ACTION_LABELS = {"won't fix", "wontfix", "duplicate", "invalid"}
 # A release milestone's name: a version, optionally with a pre-release suffix such as -beta.6. Other
 # names (for example "4.0-Plus: Future Ideas") are parking lots and aren't checked.
 VERSION_NAME = re.compile(r"^(\d+(?:\.\d+)*)(?:-((?:alpha|beta|rc|pre|dev)(?:\.\d+)*))?$")
+
+
+def is_optional(title):
+    """A milestone for optional work (its name ends in -Optional, such as 4.0-Optional): its items aren't
+    part of the 4.0 commitment until they're finished, or committed by giving them an Added date."""
+    return bool(title) and title.strip().lower().endswith("-optional")
+
+
+def optional_refs(items, status):
+    """The project items that are optional: in an -Optional milestone, with no Added date."""
+    return {i["ref"] for i in items
+            if "ref" in i and not i.get("added") and is_optional(status.get(i["ref"], {}).get("milestone"))}
 
 
 def version_key(title):
@@ -317,7 +329,19 @@ def check_milestones(items, status, data, config, baseline, view_url=None):
         if "ref" not in item or item.get("removed") or item["ref"].lower() in exceptions:
             continue
         repo = item["ref"].split("#")[0]
-        milestone = status.get(item["ref"], {}).get("milestone")
+        s = status.get(item["ref"], {})
+        milestone = s.get("milestone")
+        if is_optional(milestone):
+            # Optional work needs no milestone change until it's finished; then it belongs in the release
+            # milestone, so the release notes list it.
+            if s.get("state") == "CLOSED" and s.get("reason") in (None, "COMPLETED"):
+                limits = ranges.get(repo.lower()) or {}
+                release = limits.get("before") or limits.get("through")
+                where = f"milestone {release}" if release else "its 4.0 release milestone"
+                added = "" if item.get("added") else f" and set Added to {short_date(s['closed'])}"
+                warnings.append(fix(f"{item['ref']} was finished in milestone {milestone}: move it to {where}{added}, "
+                                    "so the release notes list it.", item.get("project_url")))
+            continue
         if milestone is None:
             warnings.append(fix(f"{item['ref']} is in the project but has no milestone: record it as removed, "
                                 "or put it back in its milestone.", item.get("project_url")))
@@ -420,21 +444,36 @@ def compute(workload, status, today):
     warnings = []
     baseline_date = date.fromisoformat(workload["baseline_date"])
     rows = []
+    optional = optional_refs(workload["items"], status)
     for item in workload["items"]:
-        state, when = classify(item, status, warnings)
+        gh = status.get(item.get("ref"), {})
         added = date.fromisoformat(item["added"]) if item.get("added") else None
-        rows.append({**item, "state": state, "when": when, "added_on": added,
-                     "gh": status.get(item.get("ref"), {})})
+        extra = {}
+        if item.get("ref") in optional:
+            # Not committed: left out until finished, then added and burned on the day it closed.
+            if gh["state"] == "CLOSED":
+                if gh.get("reason") not in (None, "COMPLETED"):
+                    continue
+                state = "done"
+                when = added = date.fromisoformat(gh["closed"])
+            else:
+                state, when = "optional", None
+                extra["activity"] = classify(item, status, warnings)[0]
+            extra["optional"] = True
+        else:
+            state, when = classify(item, status, warnings)
+        rows.append({**item, "state": state, "when": when, "added_on": added, "gh": gh, **extra})
 
-    baseline = sum(r["days"] for r in rows if not r["added_on"])
+    counted = [r for r in rows if r["state"] != "optional"]
+    baseline = sum(r["days"] for r in counted if not r["added_on"])
 
     def bar_at(day):
-        added = sum(r["days"] for r in rows if r["added_on"] and r["added_on"] <= day)
-        removed = sum(r["days"] for r in rows if r["state"] == "removed" and r["when"] <= day)
-        burned = sum(r["days"] for r in rows if r["state"] == "done" and r["when"] <= day)
+        added = sum(r["days"] for r in counted if r["added_on"] and r["added_on"] <= day)
+        removed = sum(r["days"] for r in counted if r["state"] == "removed" and r["when"] <= day)
+        burned = sum(r["days"] for r in counted if r["state"] == "done" and r["when"] <= day)
         gone = lambda r: r["state"] in ("done", "removed") and r["when"] <= day
-        orig_left = sum(r["days"] for r in rows if not r["added_on"] and not gone(r))
-        added_left = sum(r["days"] for r in rows if r["added_on"] and r["added_on"] <= day and not gone(r))
+        orig_left = sum(r["days"] for r in counted if not r["added_on"] and not gone(r))
+        added_left = sum(r["days"] for r in counted if r["added_on"] and r["added_on"] <= day and not gone(r))
         return {"top": baseline - burned, "bottom": -(added - removed),
                 "remaining": baseline + added - removed - burned,
                 "burned": burned, "added": added, "removed": removed,
@@ -452,6 +491,18 @@ def compute(workload, status, today):
         point = bar_at(min(end, today))
         x = n - (end - today).days / 7 if partial else n
         bars.append({"label": f"Week {n}", "end": end, "partial": partial, "x": x, **point})
+    # A point at the beta release, so the line stays level until it's out instead of rising from the
+    # end of the week before.
+    released = (workload.get("beta") or {}).get("released")
+    if released and date.fromisoformat(released) < today:
+        day = date.fromisoformat(released)
+        bx = start_x + (day - baseline_date).days / 7
+        if all(abs(b["x"] - bx) > 1e-9 for b in bars):
+            bars.insert(sum(b["x"] < bx for b in bars),
+                        {"label": workload["beta"].get("name", "beta"), "end": day, "x": bx, **bar_at(day)})
+    # Work burned by the end of each day, for the rate before a release.
+    bars[-1]["burned_by_day"] = {baseline_date + timedelta(days=d): bar_at(baseline_date + timedelta(days=d))["burned"]
+                                 for d in range((today - baseline_date).days + 1)}
     return rows, baseline, bars, warnings
 
 
@@ -488,9 +539,9 @@ def tile_figures(last, baseline):
 
 # Forecast assumptions (working days are 1/5 of a week). From the Dec 1 planning: a beta release takes
 # 2 working days and the final release 3. The feedback period's length is decided when beta.6 is out;
-# until then this is a guess.
+# until then this is a guess. It's a minimum: 4.0 waits for the fixes the feedback brings.
 RELEASE_DAYS = 2          # making one release (beta.6, then 4.0)
-FEEDBACK_WEEKS = 2        # between beta.6 and 4.0: users review beta.6 and we fix what they find
+FEEDBACK_WEEKS = 2        # at least this long between beta.6 and 4.0: users review beta.6 and we fix what they find
 BETA_RELEASE_WEEKS = FINAL_RELEASE_WEEKS = RELEASE_DAYS / 5
 EARLY_DAYS = 14           # fewer days since work began than this (two weeks): say the forecast is unreliable
 
@@ -502,9 +553,32 @@ def projection(bars, work_start, today):
     # Calendar days, weekends included: work gets done at weekends too.
     elapsed = (today - work_start).days + 1
     rate = last["burned"] / elapsed if elapsed > 0 else 0      # days of work per calendar day
-    if not rate or not last["remaining"]:
+    if not rate and last["remaining"]:
         return None
-    return {"x": last["x"], "weeks": last["remaining"] / (rate * 7), "rate": rate, "elapsed": elapsed}
+    weeks = last["remaining"] / (rate * 7) if last["remaining"] else 0
+    return {"x": last["x"], "weeks": weeks, "rate": rate, "elapsed": elapsed, "today": today, "work_start": work_start}
+
+
+def release_positions(bars, proj, baseline_date, released=None):
+    """Where the forecast puts the end of the work, the beta release and 4.0, in weeks on the chart's
+    axis. Before the beta: the work ends at the average rate so far, the beta follows it, and 4.0 follows
+    the feedback period. Once the beta is out (released, a date), it stays at its date, and 4.0 comes at the
+    end of the feedback period or when the work left is done, whichever is later. After the beta the rate
+    stays the average before it: fixes can't be made before they're reported, so the burn after the beta
+    measures how fast feedback arrives, not how fast the team works."""
+    if proj is None:
+        return None
+    last, today = bars[-1], proj["today"]
+    x_of = lambda d: bars[0]["x"] + (d - baseline_date).days / 7
+    rate = proj["rate"]
+    out = released is not None and released <= today
+    if out:
+        before = (released - proj["work_start"]).days + 1
+        rate = last["burned_by_day"].get(released, 0) / before if before > 0 else 0
+    complete = proj["x"] + (last["remaining"] / rate / 7 if last["remaining"] and rate else 0)
+    beta = x_of(released) if out else complete + BETA_RELEASE_WEEKS
+    final = max(beta + FEEDBACK_WEEKS, complete) + FINAL_RELEASE_WEEKS
+    return {"complete": complete, "beta": beta, "final": final, "released": out, "rate": rate}
 
 
 def area_svg(bars, baseline, narrow=False, proj=None):
@@ -518,8 +592,7 @@ def area_svg(bars, baseline, narrow=False, proj=None):
             "added": p(b["added_left"]), "removed": b["removed"]} for b in bars]
     n = max(math.ceil(pts[-1]["x"]), 10)
     if proj:
-        beta = proj["x"] + proj["weeks"] + BETA_RELEASE_WEEKS
-        final = beta + FEEDBACK_WEEKS + FINAL_RELEASE_WEEKS
+        beta, final, beta_name = proj["beta"], proj["final"], proj.get("beta_name", "beta.6")
         n = max(n, math.ceil(final))
     hi = max(110, max(q["orig"] + q["added"] for q in pts) + 5)
     plot_h = height - top_pad - bottom_pad
@@ -557,16 +630,16 @@ def area_svg(bars, baseline, narrow=False, proj=None):
     if proj:
         # Dashed forecast: from today's total, straight down at the average rate so far, to zero.
         x0, y0 = x(proj["x"]), y(last["orig"] + last["added"])
-        x1 = x(proj["x"] + proj["weeks"])
+        x1 = x(proj["complete"])
         parts.append(f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y(0):.1f}" class="forecast"/>')
-        # Three callouts, all alike: a dot on the baseline, a line up from it, and a boxed label that starts
-        # at the line and extends right. Work complete sits higher, so the boxes and lines never cross.
+        # Two callouts, alike: a dot on the baseline, a line up from it, and a boxed label that starts at
+        # the line and extends right. The end of the dashed line marks when the work is complete; it isn't
+        # labelled, because it can come before or after the beta. The beta always comes before 4.0.
         bh = 20 if narrow else 22
-        # Heights: Work complete highest. On the narrow chart the releases are close together, so each
-        # gets its own height; a box that would run off the right edge goes to the left of its line.
-        rises = (88, 60, 32) if narrow else (74, 40, 40)
-        for (at, name), rise in zip(((proj["x"] + proj["weeks"], "Work complete"), (beta, "beta.6"),
-                                     (final, "4.0")), rises):
+        # On the narrow chart the releases are close together, so each gets its own height; a box that
+        # would run off the right edge goes to the left of its line.
+        rises = (60, 32) if narrow else (40, 40)
+        for (at, name), rise in zip(((beta, beta_name), (final, "4.0")), rises):
             cx, by = x(at), y(0) - rise
             bw = len(name) * (6.4 if narrow else 7.2) + 12
             bx = cx - 4 if cx - 4 + bw <= width - 2 else cx + 4 - bw
@@ -577,12 +650,15 @@ def area_svg(bars, baseline, narrow=False, proj=None):
         # Assumptions box in the empty upper right, styled like the callouts: two bullets, then the
         # early-estimate warning (unbulleted) while there's little data. Each line is (bullet?, indent?, text).
         if narrow:
-            lines = [(True, f"Each release: {RELEASE_DAYS} days."), (True, f"{FEEDBACK_WEEKS} weeks from beta.6 to 4.0"),
+            lines = [(True, f"Each release: {RELEASE_DAYS} days."), (True, f"{FEEDBACK_WEEKS}+ weeks from {beta_name} to 4.0"),
                      (False, "for review and bug fixes.")]
         else:
             lines = [(True, f"Each release takes {RELEASE_DAYS} days."),
-                     (True, f"{FEEDBACK_WEEKS} weeks between beta.6 and 4.0 to review"),
-                     (False, "the release and fix any bugs that arise.")]
+                     (True, f"At least {FEEDBACK_WEEKS} weeks between {beta_name} and 4.0 to review"),
+                     (False, "the release, longer if the fixes need it.")]
+        if proj.get("released"):
+            lines.append((True, f"The average rate before {beta_name}." if narrow else
+                          f"The forecast uses the average rate before {beta_name}."))
         lines = [(b, True, t) for b, t in lines]
         if proj["elapsed"] < EARLY_DAYS:
             days = f'{proj["elapsed"]} day{"s" if proj["elapsed"] != 1 else ""}'
@@ -617,7 +693,11 @@ def board_card(rows, people):
     columns = [("open", "Not started"), ("in_progress", "In progress"), ("review", "In review"), ("done", "Done")]
     html = {}
     for state, label in columns:
-        group = sorted((r for r in rows if r["state"] == state), key=lambda r: (-r["days"], r.get("ref", "")))
+        # Optional work appears only once someone has started it, marked, and outside the column's totals.
+        group = sorted((r for r in rows if r["state"] == state
+                        or (r["state"] == "optional" and state != "open" and r.get("activity") == state)),
+                       key=lambda r: (r["state"] == "optional", -r["days"], r.get("ref", "")))
+        committed = [r for r in group if r["state"] != "optional"]
         cards = []
         for r in group:
             title = r["gh"].get("title") or r.get("title", "")
@@ -641,10 +721,12 @@ def board_card(rows, people):
                               + ("" if pr["draft"] else ", ready for review"))
                     prs += (f'<a class="pr{" draft" if pr["draft"] else ""}" '
                             f'href="https://github.com/{prepo}/pull/{pnum}" title="{tip}">PR</a>')
-            cards.append(f'<li>{item}<span class="r">{prs}{days}</span></li>')
+            opt = ('<span class="opt" title="Optional: not part of the 4.0 commitment until it\'s finished">optional</span>'
+                   if r["state"] == "optional" else "")
+            cards.append(f'<li>{item}<span class="r">{opt}{prs}{days}</span></li>')
         body = "".join(cards) or '<li class="empty">None</li>'
-        html[state] = (f'<div class="col {state}"><h3>{label} <span class="count">{len(group)} · '
-                       f'{sum(r["days"] for r in group)} days</span></h3><ul>{body}</ul></div>')
+        html[state] = (f'<div class="col {state}"><h3>{label} <span class="count">{len(committed)} · '
+                       f'{sum(r["days"] for r in committed)} days</span></h3><ul>{body}</ul></div>')
     # Stacks: the active columns sit side by side when wide and one above the other at medium widths.
     stacks = (f'<div class="stack open">{html["open"]}</div>'
               f'<div class="stack active">{html["in_progress"]}{html["review"]}</div>'
@@ -740,12 +822,18 @@ def write_page(path, rows, baseline, bars, warnings, today, workload, logo_path)
                  f'attention: see <a href="#maintenance">Maintenance</a>.</div>')
     # Legend entries only for what actually appears on the chart.
     proj = projection(bars, date.fromisoformat(workload["work_start"]), today)
+    if proj:
+        beta = workload.get("beta", {})
+        released = date.fromisoformat(beta["released"]) if beta.get("released") else None
+        proj.update(release_positions(bars, proj, date.fromisoformat(workload["baseline_date"]), released),
+                    beta_name=beta.get("name", "beta.6"), beta_date=released)
     legend = '<span style="background:var(--orig)"></span>Original work left'
     if any(b["added_left"] for b in bars):
         legend += '<span style="background:var(--added)"></span>Added work left'
     if proj:
         legend += (f'<i class="fc"><span style="border-top:2px dashed var(--scope);width:16px;height:0;vertical-align:4px"></span>'
-                   'Forecast at the average rate so far</i>')
+                   + (f'Forecast at the average rate before {proj["beta_name"]}' if proj.get("released")
+                      else 'Forecast at the average rate so far') + '</i>')
     if last["removed"]:
         legend += '<span style="border-left:2px dashed var(--muted);width:0;height:12px"></span>Work removed from the plan'
     # Public part: the burndown with its explanation beside it (below it on narrow screens).
@@ -825,6 +913,7 @@ html:not(.view-team) .team-only, html:not(.view-forecast) .forecast-only {{ disp
 .col li .r {{ display:flex; gap:6px; align-items:center; flex:none; }}
 .col li .pr {{ font-size:11px; font-weight:600; line-height:1.3; padding:0 4px; border:1px solid currentColor;
   border-radius:3px; text-decoration:none; }} .col li .pr.draft {{ border-style:dashed; }} .col .prov {{ font-style:italic; text-decoration:underline dotted; }}
+.col li .opt {{ color:var(--muted); font-size:11px; border:1px dashed var(--line); border-radius:3px; padding:0 4px; }}
 @media (max-width: 860px) {{ .cards {{ grid-template-columns:minmax(0, 1fr); }} }}
 .card {{ background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; min-width:0; }}
 .card h2 {{ font-size:16px; margin:0 0 8px; }}
@@ -900,9 +989,10 @@ footer {{ color:var(--muted); font-size:13px; border-top:1px solid var(--line); 
 def who(row, people):
     """Names of the people doing or having done an item, for the Who column."""
     name = lambda login: people.get(login, login)
-    if row["state"] in ("in_progress", "review"):
+    state = row.get("activity") if row["state"] == "optional" else row["state"]
+    if state in ("in_progress", "review"):
         logins = dict.fromkeys([p["author"] for p in row["gh"].get("open_prs", [])] + row["gh"].get("assignees", []))
-    elif row["state"] == "done":
+    elif state == "done":
         closer = row["gh"].get("closed_by") or {}
         logins = [closer["login"]] if closer.get("login") else []
     else:
@@ -915,7 +1005,7 @@ def who(row, people):
 
 def write_markdown(path, rows, baseline, bars, warnings, today, people):
     last = bars[-1]
-    order = {"review": 0, "in_progress": 1, "open": 2, "done": 3, "removed": 4}
+    order = {"review": 0, "in_progress": 1, "open": 2, "done": 3, "removed": 4, "optional": 5}
     lines = [
         "# NUnit 4.0 status",
         "",
@@ -926,7 +1016,7 @@ def write_markdown(path, rows, baseline, bars, warnings, today, people):
     if warnings:
         lines += ["**Needs attention:**", ""] + [f"- {w}" for w in warnings] + [""]
     names = {"review": "In review (PR open)", "in_progress": "In progress (draft PR)", "open": "Not started",
-             "done": "Done", "removed": "Removed"}
+             "done": "Done", "removed": "Removed", "optional": "Optional (not committed)"}
     for state in sorted(names, key=order.get):
         group = [r for r in rows if r["state"] == state]
         if not group:
@@ -968,10 +1058,10 @@ def main():
     items = fetch_items(settings["project"], project_warnings, no_days)
     view_url = project_url(settings["project"])
     check_estimates(items, project_warnings, view_url)
-    plan = json.loads((HERE / "baseline.json").read_text(encoding="utf-8"))
-    project_warnings += check_baseline(items, plan, no_days, view_url)
     workload = {**settings, "items": items}
     status = fetch_status(workload["items"])
+    plan = json.loads((HERE / "baseline.json").read_text(encoding="utf-8"))
+    project_warnings += check_baseline(items, plan, no_days, view_url, optional_refs(items, status))
     (HERE / "status.json").write_text(json.dumps({"fetched": str(today), "issues": status}, indent=2),
                                       encoding="utf-8")
     rows, baseline, bars, warnings = compute(workload, status, today)

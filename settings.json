@@ -2,6 +2,11 @@
   "_about": "Settings for the 4.0 burndown. The items and their estimates live in the GitHub project named below (Days field: dev days, 2 per point). The baseline is the end of the Dec 1 planning, restated by the retroactive decisions of Dec 3. Items with an Added date are scope changes after the baseline; items with a Removed date were decided away (not burned). Only issues closed as completed count as burned. Items without an issue carry their own Done date.",
   "baseline_date": "2026-12-01",
   "work_start": "2026-12-02",
+  "beta": {
+    "_about": "The beta release before 4.0. Set released to its date once it's out: the chart then keeps it there, marks it with a point, and 4.0 comes at the end of the feedback period or when the work left is done, whichever is later.",
+    "name": "beta.6",
+    "released": null
+  },
   "people": {
     "CharliePoole": "Charlie",
     "CharliesDevBot": "Charlie (bot)",

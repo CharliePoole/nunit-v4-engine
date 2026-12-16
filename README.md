@@ -25,6 +25,18 @@ It's a temporary repository, kept for the life of the 4.0 project.
   whose issue is in no counted milestone; an issue in a counted milestone that was closed without action
   (not planned, duplicate, or labelled Won't Fix, Duplicate or Invalid); and an open release milestone
   with a two-part version. `no_milestone` lists project items allowed to have no milestone.
+- `settings.json`'s `beta` gives the beta release before 4.0. Until `released` has a date, the forecast
+  puts the beta 2 working days after the work left is done, and 4.0 two weeks and 2 days after that.
+  Once it has one, the beta stays at that date, with a point on the chart, and 4.0 comes 2 days after
+  the end of the two weeks or after the work left is done, whichever is later. The forecast then uses
+  the average rate before the beta: after it, the burn measures how fast feedback arrives, not how fast
+  the team works.
+- Optional work: an item whose milestone name ends in `-Optional` (such as 4.0-Optional) and has no
+  Added date isn't part of the 4.0 commitment. It stays off the chart and the forecast, and off the
+  board until someone starts it (then it's marked "optional" and left out of the column totals). When
+  it's finished it counts as added and done on the day it closed, and the page asks for it to be moved
+  to the release milestone, with that date as Added, so the release notes list it. To commit to an
+  optional item before it's finished (to hold 4.0 for it), give it an Added date.
 - The page opens in the public view. `#team` adds the board, the scope changes and a Maintenance card
   (the warnings, each linked to where it's fixed, and how to refresh the page); `#forecast` adds only the
   forecast button. The browser remembers the last view asked for; `#public` forgets it.
@@ -52,7 +64,8 @@ and open `progress.html`.
 
 `python -m unittest` runs the tests of the checks and the chart. `python examples.py` writes
 `examples.html`, a page with made-up data that gives every warning, for reviewing what they say
-(open it with `#team`); it reads nothing from GitHub.
+(open it with `#team`). `python scenario.py [date]` writes `scenario.html`, made-up data for the time
+after beta.6, as the page would look on that day. Neither reads anything from GitHub.
 
 GitHub pauses scheduled workflows in a public repository after 60 days without a commit. Commits
 here come only from estimate changes, so if the page stops updating, re-enable the workflow in the

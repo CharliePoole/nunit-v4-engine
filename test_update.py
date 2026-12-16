@@ -3,7 +3,7 @@
 import unittest
 from datetime import date, datetime, timezone
 
-from update import (ProjectFix, check_baseline, fetch_milestones, milestone_role, version_key, estimate_changes, check_milestones, compute, project_url, tile_figures, projection,
+from update import (ProjectFix, check_baseline, is_optional, release_positions, fetch_milestones, milestone_role, version_key, estimate_changes, check_milestones, compute, project_url, tile_figures, projection,
                     updated_text, warning_html)
 
 CONFIG = {
@@ -309,6 +309,149 @@ class Tiles(unittest.TestCase):
     def test_no_scope_change_is_left_out(self):
         last = {"remaining": 60, "burned": 40, "added": 0, "removed": 0}
         self.assertEqual(tile_figures(last, 100)[3], "of the original plan: 100% − 40% done")
+
+
+def status_for(ref, milestone, state="OPEN", closed=None, reason=None):
+    return {ref: {"state": state, "reason": reason, "closed": closed, "milestone": milestone,
+                  "open_prs": [], "assignees": [], "title": ref}}
+
+
+OPTIONAL_WORKLOAD = {"baseline_date": "2026-12-01", "work_start": "2026-12-02",
+                     "items": [{"title": "Planned", "days": 10},
+                               {"ref": "nunit/console#40", "days": 3}]}
+
+
+class OptionalItems(unittest.TestCase):
+    """Items in a milestone whose name ends in -Optional, with no Added date: outside the 4.0
+    commitment until they're finished (then added and burned on the same day) or committed (Added)."""
+
+    def test_names_ending_in_optional(self):
+        self.assertTrue(is_optional("4.0-Optional"))
+        self.assertTrue(is_optional("4.1-optional"))
+        self.assertFalse(is_optional("4.0.0"))
+        self.assertFalse(is_optional(None))
+
+    def test_open_optional_item_is_left_out_of_the_chart(self):
+        status = status_for("nunit/console#40", "4.0-Optional")
+        rows, baseline, bars, warnings = compute(OPTIONAL_WORKLOAD, status, date(2026, 12, 10))
+        self.assertEqual(baseline, 10)
+        self.assertEqual((bars[-1]["added"], bars[-1]["remaining"]), (0, 10))
+        self.assertEqual([r["state"] for r in rows if r.get("ref")], ["optional"])
+
+    def test_finished_optional_item_is_added_and_burned_on_the_day_it_closed(self):
+        status = status_for("nunit/console#40", "4.0-Optional", "CLOSED", "2026-12-08", "COMPLETED")
+        rows, baseline, bars, _ = compute(OPTIONAL_WORKLOAD, status, date(2026, 12, 10))
+        self.assertEqual(baseline, 10)
+        last = bars[-1]
+        self.assertEqual((last["added"], last["burned"], last["remaining"]), (3, 3, 10))
+        self.assertEqual(bars[1]["added"], 0)          # week 1 ended 6 Dec, before it closed
+
+    def test_optional_item_closed_without_action_is_dropped_quietly(self):
+        status = status_for("nunit/console#40", "4.0-Optional", "CLOSED", "2026-12-08", "NOT_PLANNED")
+        rows, baseline, bars, warnings = compute(OPTIONAL_WORKLOAD, status, date(2026, 12, 10))
+        self.assertEqual((bars[-1]["added"], bars[-1]["burned"], warnings), (0, 0, []))
+
+    def test_committed_optional_item_is_ordinary_added_scope(self):
+        workload = {**OPTIONAL_WORKLOAD, "items": [{"title": "Planned", "days": 10},
+                                                   {"ref": "nunit/console#40", "days": 3, "added": "2026-12-07"}]}
+        status = status_for("nunit/console#40", "4.0-Optional")
+        bars = compute(workload, status, date(2026, 12, 10))[2]
+        self.assertEqual((bars[-1]["added"], bars[-1]["remaining"]), (3, 13))
+
+    def test_optional_item_is_not_a_plan_warning(self):
+        items = [{"ref": "nunit/console#1", "days": 4}, {"ref": "nunit/console#2", "days": 6},
+                 {"ref": "nunit/console#40", "days": 3}]
+        self.assertEqual(check_baseline(items, PLAN, set(), optional={"nunit/console#40"}), [])
+
+    def test_open_optional_item_is_not_a_milestone_warning(self):
+        items = [{"ref": "nunit/console#40", "days": 3}]
+        self.assertEqual(check(items, status_for("nunit/console#40", "4.0-Optional")), [])
+
+    def test_finished_optional_item_asks_to_move_it_to_the_release_milestone(self):
+        items = [{"ref": "nunit/console#40", "days": 3, "project_url": ITEM}]
+        status = status_for("nunit/console#40", "4.0-Optional", "CLOSED", "2026-12-08", "COMPLETED")
+        [w] = check_milestones(items, status, milestones(), CONFIG, BASELINE, VIEW)
+        self.assertIn("nunit/console#40", w)
+        self.assertIn("move it to milestone 4.0.0", w)
+        self.assertIn("set Added to 08 Dec", w)
+        self.assertEqual(w.url, ITEM)
+
+
+RELEASE_WORKLOAD = {"baseline_date": "2026-12-01", "work_start": "2026-12-02",
+                    "items": [{"title": "Planned", "days": 14, "done": "2026-12-15"},
+                              {"title": "Fix", "days": 14, "added": "2026-12-21"}]}
+
+
+class Releases(unittest.TestCase):
+    """Where the forecast puts beta.6 and 4.0, before and after beta.6 is released. x is in weeks on
+    the chart's axis; week 1 starts Monday 30 Nov, so the end of a day d is at (d - 29 Nov).days / 7."""
+
+    @staticmethod
+    def x(d):
+        return (d - date(2026, 11, 29)).days / 7
+
+    def positions(self, today, released=None, workload=RELEASE_WORKLOAD):
+        bars = compute(workload, {}, today)[2]
+        proj = projection(bars, date(2026, 12, 2), today)
+        return release_positions(bars, proj, date(2026, 12, 1), released and date.fromisoformat(released))
+
+    def test_before_beta_the_releases_follow_work_complete(self):
+        work = {**RELEASE_WORKLOAD, "items": [{"title": "Planned", "days": 14, "done": "2026-12-08"},
+                                              {"title": "Left", "days": 7}]}
+        pos = self.positions(date(2026, 12, 8), workload=work)
+        # 14 days done in 7: 7 left take 3.5 days.
+        self.assertAlmostEqual(pos["complete"], self.x(date(2026, 12, 8)) + 3.5 / 7)
+        self.assertAlmostEqual(pos["beta"], pos["complete"] + 2 / 5)
+        self.assertAlmostEqual(pos["final"], pos["beta"] + 2 + 2 / 5)
+        self.assertFalse(pos["released"])
+
+    def test_nothing_left_before_beta_still_forecasts_the_releases(self):
+        pos = self.positions(date(2026, 12, 17), workload={**RELEASE_WORKLOAD, "items": RELEASE_WORKLOAD["items"][:1]})
+        self.assertAlmostEqual(pos["complete"], self.x(date(2026, 12, 17)))
+        self.assertAlmostEqual(pos["beta"], pos["complete"] + 2 / 5)
+
+    def test_released_beta_stays_at_its_date(self):
+        pos = self.positions(date(2026, 12, 22), released="2026-12-17")
+        self.assertAlmostEqual(pos["beta"], self.x(date(2026, 12, 17)))
+        self.assertTrue(pos["released"])
+
+    def test_first_week_after_beta_uses_the_rate_before_it(self):
+        # 14 days burned in the 16 days from 2 to 17 Dec; 14 left.
+        pos = self.positions(date(2026, 12, 22), released="2026-12-17")
+        self.assertAlmostEqual(pos["complete"], self.x(date(2026, 12, 22)) + 14 / (14 / 16) / 7)
+
+    def test_final_waits_for_the_feedback_work(self):
+        pos = self.positions(date(2026, 12, 22), released="2026-12-17")
+        self.assertAlmostEqual(pos["final"], pos["complete"] + 2 / 5)
+
+    def test_final_is_at_least_the_feedback_period_after_beta(self):
+        work = {**RELEASE_WORKLOAD, "items": [{"title": "Planned", "days": 14, "done": "2026-12-15"},
+                                              {"title": "Fix", "days": 1, "added": "2026-12-21"}]}
+        pos = self.positions(date(2026, 12, 22), released="2026-12-17", workload=work)
+        self.assertAlmostEqual(pos["final"], pos["beta"] + 2 + 2 / 5)
+
+    def test_after_beta_the_rate_stays_the_one_before_it(self):
+        # Feedback arrives slowly, so the burn after beta.6 measures demand, not speed: the forecast keeps
+        # the rate from before beta.6 (14 days in the 16 days from 2 to 17 Dec).
+        work = {**RELEASE_WORKLOAD, "items": [{"title": "Planned", "days": 14, "done": "2026-12-15"},
+                                              {"title": "Fix done", "days": 4, "added": "2026-12-18", "done": "2026-12-22"},
+                                              {"title": "Fix", "days": 6, "added": "2026-12-21"}]}
+        pos = self.positions(date(2026, 12, 25), released="2026-12-17", workload=work)
+        self.assertAlmostEqual(pos["complete"], self.x(date(2026, 12, 25)) + 6 / (14 / 16) / 7)
+
+    def test_chart_has_a_point_at_the_beta(self):
+        # Without it, the line from the last week's end would start rising before the beta.
+        work = {**RELEASE_WORKLOAD, "beta": {"name": "beta.6", "released": "2026-12-17"}}
+        bars = compute(work, {}, date(2026, 12, 25))[2]
+        [point] = [b for b in bars if b["label"] == "beta.6"]
+        self.assertAlmostEqual(point["x"], self.x(date(2026, 12, 17)))
+        self.assertEqual(point["remaining"], 0)
+        self.assertEqual([b["x"] for b in bars], sorted(b["x"] for b in bars))
+
+    def test_no_beta_point_before_it_is_released(self):
+        work = {**RELEASE_WORKLOAD, "beta": {"name": "beta.6", "released": None}}
+        bars = compute(work, {}, date(2026, 12, 25))[2]
+        self.assertFalse([b for b in bars if b["label"] == "beta.6"])
 
 
 if __name__ == "__main__":

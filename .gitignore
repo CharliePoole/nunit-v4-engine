@@ -6,3 +6,4 @@ site/
 __pycache__/
 examples.html
 .vs/
+scenario.html

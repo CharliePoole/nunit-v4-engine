@@ -40,12 +40,13 @@ PROJECT = [
     ("nunit/nunit-console#15", {"Days": 2, "Added": "2026-12-04"}),  # no milestone
     ("nunit/nunit-console#16", {"Days": 2, "Added": "2026-12-04"}),  # milestone not in the 4.0 list
     ("nunit/nunit.agent.core#25", {"Days": 4}),                    # new, with no Added date
+    ("nunit/nunit-console#21", {"Days": 2}),                       # optional, finished: move it to the release
     ("Release housekeeping", {"Days": 2, "Estimate": "Provisional"}),
 ]
 
-MILESTONE = {"nunit/nunit-console#15": None, "nunit/nunit-console#16": "4.0-Optional",
+MILESTONE = {"nunit/nunit-console#15": None, "nunit/nunit-console#16": "4.1.0", "nunit/nunit-console#21": "4.0-Optional",
              "nunit/nunit.agent.core#25": "4.0.0-beta.8"}
-CLOSED = {"nunit/nunit-console#14": ("NOT_PLANNED", "2026-12-05")}
+CLOSED = {"nunit/nunit-console#14": ("NOT_PLANNED", "2026-12-05"), "nunit/nunit-console#21": ("COMPLETED", "2026-12-09")}
 
 MILESTONE_ISSUES = {
     "open": {"nunit/nunit-console": ["4.0.0-beta.6"], "nunit/vs-project-loader": ["4.0"]},   # 4.0: two-part
@@ -106,9 +107,9 @@ def main():
         (u.HERE / "estimates.json").write_text(json.dumps(last_run), encoding="utf-8")
         u.check_estimates(items, warnings, view_url)
         u.HERE = HERE
-    warnings += u.check_baseline(items, PLAN, no_days, view_url)
     workload = {**SETTINGS, "items": items}
     status = status_of(items)
+    warnings += u.check_baseline(items, PLAN, no_days, view_url, u.optional_refs(items, status))
     rows, baseline, bars, compute_warnings = u.compute(workload, status, TODAY)
     warnings += compute_warnings + u.check_milestones(
         items, status, MILESTONE_ISSUES, SETTINGS["milestones"], date.fromisoformat(SETTINGS["baseline_date"]), view_url)
