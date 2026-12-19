@@ -30,6 +30,11 @@
   "nunit/NUnit.Extensibility#9": {
     "days": 1
   },
+  "nunit/net10-pluggable-agent#5": {
+    "added": "2026-12-18",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/nunit-console#1101": {
     "days": 10
   },
