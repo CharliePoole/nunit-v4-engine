@@ -35,6 +35,11 @@
     "days": 0,
     "provisional": true
   },
+  "nunit/net11-pluggable-agent#4": {
+    "added": "2026-12-21",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/nunit-console#1101": {
     "days": 10
   },
