@@ -20,11 +20,21 @@
     "added": "2026-12-05",
     "days": 1
   },
+  "nunit/NUnit.Cake.Recipe#154": {
+    "added": "2026-12-21",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/NUnit.Extensibility#13": {
     "days": 3
   },
   "nunit/NUnit.Extensibility#14": {
     "days": 2,
+    "provisional": true
+  },
+  "nunit/NUnit.Extensibility#23": {
+    "added": "2026-12-21",
+    "days": 0,
     "provisional": true
   },
   "nunit/NUnit.Extensibility#9": {
