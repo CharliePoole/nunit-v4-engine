@@ -37,6 +37,11 @@
     "days": 0,
     "provisional": true
   },
+  "nunit/NUnit.Extensibility#24": {
+    "added": "2026-12-21",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/NUnit.Extensibility#9": {
     "days": 1
   },
@@ -130,6 +135,11 @@
     "days": 2,
     "provisional": true
   },
+  "nunit/nunit-console#2018": {
+    "added": "2026-12-21",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/nunit-console#522": {
     "days": 2
   },
@@ -155,6 +165,11 @@
   "nunit/nunit.agent.core#25": {
     "added": "2026-12-11",
     "days": 4,
+    "provisional": true
+  },
+  "nunit/nunit.agent.core#29": {
+    "added": "2026-12-21",
+    "days": 0,
     "provisional": true
   },
   "nunit/vs-project-loader#68": {
