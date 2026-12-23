@@ -140,6 +140,11 @@
     "days": 0,
     "provisional": true
   },
+  "nunit/nunit-console#2019": {
+    "added": "2026-12-22",
+    "days": 2,
+    "provisional": true
+  },
   "nunit/nunit-console#522": {
     "days": 2
   },
