@@ -45,6 +45,11 @@
   "nunit/NUnit.Extensibility#9": {
     "days": 1
   },
+  "nunit/net10-pluggable-agent#18": {
+    "added": "2026-12-23",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/net10-pluggable-agent#5": {
     "added": "2026-12-18",
     "days": 0,
@@ -52,6 +57,16 @@
   },
   "nunit/net11-pluggable-agent#4": {
     "added": "2026-12-21",
+    "days": 0,
+    "provisional": true
+  },
+  "nunit/net11-pluggable-agent#6": {
+    "added": "2026-12-23",
+    "days": 0,
+    "provisional": true
+  },
+  "nunit/net462-pluggable-agent#28": {
+    "added": "2026-12-23",
     "days": 0,
     "provisional": true
   },
