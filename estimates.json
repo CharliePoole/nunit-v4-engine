@@ -78,6 +78,11 @@
   "nunit/nunit-console#1607": {
     "days": 0
   },
+  "nunit/nunit-console#1818": {
+    "added": "2026-12-25",
+    "days": 2,
+    "provisional": true
+  },
   "nunit/nunit-console#1913": {
     "added": "2026-12-12",
     "days": 0,
@@ -158,6 +163,16 @@
   },
   "nunit/nunit-console#2024": {
     "days": 2,
+    "provisional": true
+  },
+  "nunit/nunit-console#2026": {
+    "added": "2026-12-25",
+    "days": 1,
+    "provisional": true
+  },
+  "nunit/nunit-console#2029": {
+    "added": "2026-12-25",
+    "days": 3,
     "provisional": true
   },
   "nunit/nunit-console#522": {
