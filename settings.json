@@ -5,7 +5,7 @@
   "beta": {
     "_about": "The beta release before 4.0. Set released to its date once it's out: the chart then keeps it there, marks it with a point, and 4.0 comes at the end of the feedback period or when the work left is done, whichever is later.",
     "name": "beta.6",
-    "released": null
+    "released": "2026-12-24"
   },
   "people": {
     "CharliePoole": "Charlie",
