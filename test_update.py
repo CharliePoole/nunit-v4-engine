@@ -1,9 +1,10 @@
 """Tests for the milestone checks in update.py. Run with:  python -m unittest"""
 
+import re
 import unittest
 from datetime import date, datetime, timezone
 
-from update import (ProjectFix, check_baseline, check_undated, fetch_items, is_optional, release_positions, fetch_milestones, milestone_role, version_key, estimate_changes, check_milestones, compute, project_url, tile_figures, projection,
+from update import (area_svg, ProjectFix, check_baseline, check_undated, fetch_items, is_optional, release_positions, fetch_milestones, milestone_role, version_key, estimate_changes, check_milestones, compute, project_url, tile_figures, projection,
                     updated_text, warning_html)
 
 CONFIG = {
@@ -511,6 +512,44 @@ class Releases(unittest.TestCase):
         work = {**RELEASE_WORKLOAD, "beta": {"name": "beta.6", "released": None}}
         bars = compute(work, {}, date(2026, 12, 25))[2]
         self.assertFalse([b for b in bars if b["label"] == "beta.6"])
+
+
+class ReleaseLabels(unittest.TestCase):
+    def test_do_not_cover_the_figure_beside_the_last_point(self):
+        bar = lambda x, left: {"x": x, "orig_left": 0 if x > 1 else 100, "added_left": left, "removed": 0}
+        for narrow in (False, True):
+            for left in (0, 3, 6, 12, 20):
+                with self.subTest(narrow=narrow, left=left):
+                    proj = {"x": 4.14, "complete": 4.3, "beta": 3.57, "final": 5.97, "released": True, "elapsed": 27}
+                    svg = area_svg([bar(0.3, 0), bar(3.57, 0), bar(4.14, left)], 100, narrow, proj)
+                    tx, ty = map(float, re.search(r'<text x="([\d.]+)" y="([\d.]+)" class="value"', svg).groups())
+                    for m in re.findall(r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="4"', svg):
+                        x, y, w, h = map(float, m)
+                        self.assertFalse(x < tx + 14 and tx < x + w and y < ty and ty - 9 < y + h, m)
+
+
+class AssumptionsBox(unittest.TestCase):
+    """The box in the chart's upper right mustn't cover the label that marks removed work."""
+
+    def boxes(self, narrow, x):
+        bar = lambda x, left, removed: {"x": x, "orig_left": left, "added_left": 0, "removed": removed}
+        bars = [bar(0.3, 100, 0), bar(x, 0, 4)]
+        proj = {"x": x, "complete": x, "beta": x, "final": x + 2.4, "released": True, "elapsed": 23}
+        svg = area_svg(bars, 100, narrow, proj)
+        label_x, label_y = map(float, re.search(r'<text x="([\d.]+)" y="([\d.]+)" class="marker-label"', svg).groups())
+        rects = [tuple(map(float, m)) for m in re.findall(
+            r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="4" class="callout-box"', svg)]
+        return label_x, label_y, max(rects, key=lambda r: r[2])
+
+    def test_goes_below_the_label_when_they_would_overlap(self):
+        for narrow in (False, True):
+            with self.subTest(narrow=narrow):
+                _, label_y, (_, box_y, _, _) = self.boxes(narrow, 3.57)
+                self.assertGreater(box_y, label_y + 3)
+
+    def test_stays_at_the_top_when_the_label_ends_before_it(self):
+        _, label_y, (_, box_y, _, _) = self.boxes(False, 1)
+        self.assertLess(box_y, label_y)
 
 
 if __name__ == "__main__":

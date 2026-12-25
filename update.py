@@ -642,10 +642,12 @@ def area_svg(bars, baseline, narrow=False, proj=None):
     parts.append(band(lambda q: q["orig"], lambda q: q["orig"] + q["added"], "a-added"))
     edge = " ".join(f"{x(q['x']):.1f},{y(q['orig'] + q['added']):.1f}" for q in pts)
     parts.append(f'<polyline points="{edge}" class="edge"/>')
+    label_end = 0  # the right edge of the last "removed from the plan" label, by estimate
     for i in range(1, len(pts)):
         step = pts[i]["removed"] - pts[i - 1]["removed"]
         if step > 0:
             mx = x(pts[i]["x"])
+            label_end = mx + 4 + len(f"−{p(step):.0f}% removed from the plan") * 6.5
             parts.append(f'<line x1="{mx:.1f}" x2="{mx:.1f}" y1="{y(hi - 2):.1f}" y2="{y(0):.1f}" class="marker"/>'
                          f'<text x="{mx + 4:.1f}" y="{y(hi - 2) + 12:.1f}" class="marker-label">'
                          f'−{p(step):.0f}% removed from the plan</text>')
@@ -673,6 +675,9 @@ def area_svg(bars, baseline, narrow=False, proj=None):
             cx, by = x(at), y(0) - rise
             bw = len(name) * (6.4 if narrow else 7.2) + 12
             bx = cx - 4 if cx - 4 + bw <= width - 2 else cx + 4 - bw
+            # Keep clear of the figure beside the last point (its text sits at lx + 6, ly - 6).
+            if bx < lx + 34 and lx + 6 < bx + bw and by < ly - 6 and ly - 18 < by + bh:
+                by = ly - 20 - bh
             parts.append(f'<line x1="{cx:.1f}" y1="{by + bh:.1f}" x2="{cx:.1f}" y2="{y(0):.1f}" class="callout"/>'
                          f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.0f}" height="{bh}" rx="4" class="callout-box"/>'
                          f'<text x="{bx + 6:.1f}" y="{by + bh / 2 + 4:.1f}" class="release-label">{name}</text>'
@@ -698,6 +703,8 @@ def area_svg(bars, baseline, narrow=False, proj=None):
         aw = max(len(t) * cw + (ind if indent is True else 0) for _, indent, t in lines) + 16
         ah = (len(lines) + 1) * lh + 10
         ax, ay = width - right - aw, top_pad + 2
+        if label_end > ax:
+            ay = y(hi - 2) + 20  # below the label, which would otherwise be covered
         parts.append(f'<rect x="{ax:.1f}" y="{ay:.1f}" width="{aw:.0f}" height="{ah}" rx="4" class="callout-box"/>'
                      f'<text x="{ax + 8:.1f}" y="{ay + lh:.1f}" class="release-label" style="font-size:{fs}px">Assumptions</text>')
         for k, (bullet, indent, t) in enumerate(lines, 2):
