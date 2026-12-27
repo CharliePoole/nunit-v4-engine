@@ -66,6 +66,11 @@
     "days": 0,
     "provisional": true
   },
+  "nunit/net462-pluggable-agent#31": {
+    "added": "2026-12-26",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/nunit-console#1101": {
     "days": 10
   },
