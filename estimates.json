@@ -190,6 +190,21 @@
     "days": 1,
     "provisional": true
   },
+  "nunit/nunit-console#2052": {
+    "added": "2026-12-28",
+    "days": 1,
+    "provisional": true
+  },
+  "nunit/nunit-console#2054": {
+    "added": "2026-12-28",
+    "days": 1,
+    "provisional": true
+  },
+  "nunit/nunit-console#2055": {
+    "added": "2026-12-28",
+    "days": 0.5,
+    "provisional": true
+  },
   "nunit/nunit-console#522": {
     "days": 2
   },
