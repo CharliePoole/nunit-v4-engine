@@ -205,6 +205,26 @@
     "days": 0.5,
     "provisional": true
   },
+  "nunit/nunit-console#2057": {
+    "added": "2026-12-28",
+    "days": 0.5,
+    "provisional": true
+  },
+  "nunit/nunit-console#2060": {
+    "added": "2026-12-28",
+    "days": 0.5,
+    "provisional": true
+  },
+  "nunit/nunit-console#2061": {
+    "added": "2026-12-28",
+    "days": 1,
+    "provisional": true
+  },
+  "nunit/nunit-console#2062": {
+    "added": "2026-12-28",
+    "days": 0.5,
+    "provisional": true
+  },
   "nunit/nunit-console#522": {
     "days": 2
   },
@@ -239,6 +259,16 @@
   "nunit/nunit.agent.core#29": {
     "added": "2026-12-21",
     "days": 0,
+    "provisional": true
+  },
+  "nunit/nunit.agent.core#35": {
+    "added": "2026-12-28",
+    "days": 1,
+    "provisional": true
+  },
+  "nunit/nunit.agent.core#37": {
+    "added": "2026-12-28",
+    "days": 0.5,
     "provisional": true
   },
   "nunit/vs-project-loader#68": {
