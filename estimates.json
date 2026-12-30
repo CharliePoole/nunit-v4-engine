@@ -21,6 +21,11 @@
     "days": 0,
     "provisional": true
   },
+  "nunit/NUnit.Common#11": {
+    "added": "2026-12-29",
+    "days": 0.5,
+    "provisional": true
+  },
   "nunit/NUnit.Common#9": {
     "added": "2026-12-29",
     "days": 1,
@@ -41,6 +46,11 @@
   "nunit/NUnit.Extensibility#24": {
     "added": "2026-12-21",
     "days": 0,
+    "provisional": true
+  },
+  "nunit/NUnit.Extensibility#27": {
+    "added": "2026-12-29",
+    "days": 1,
     "provisional": true
   },
   "nunit/NUnit.Extensibility#9": {
@@ -235,6 +245,11 @@
     "days": 0.5,
     "provisional": true
   },
+  "nunit/nunit-console#2069": {
+    "added": "2026-12-29",
+    "days": 0.5,
+    "provisional": true
+  },
   "nunit/nunit-console#522": {
     "days": 2
   },
@@ -246,6 +261,11 @@
   },
   "nunit/nunit-console#850": {
     "days": 2
+  },
+  "nunit/nunit-project-loader#79": {
+    "added": "2026-12-29",
+    "days": 0.5,
+    "provisional": true
   },
   "nunit/nunit-test-extensions#6": {
     "added": "2026-12-11",
@@ -283,5 +303,10 @@
   },
   "nunit/vs-project-loader#68": {
     "days": 8
+  },
+  "nunit/vs-project-loader#72": {
+    "added": "2026-12-29",
+    "days": 0.5,
+    "provisional": true
   }
 }
