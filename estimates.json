@@ -16,6 +16,11 @@
     "added": "2026-12-05",
     "days": 1
   },
+  "nunit/NUnit.Cake.Recipe#148": {
+    "added": "2026-12-30",
+    "days": 0.5,
+    "provisional": true
+  },
   "nunit/NUnit.Cake.Recipe#154": {
     "added": "2026-12-21",
     "days": 0,
@@ -201,6 +206,11 @@
     "days": 2,
     "provisional": true
   },
+  "nunit/nunit-console#2010": {
+    "added": "2026-12-30",
+    "days": 0.5,
+    "provisional": true
+  },
   "nunit/nunit-console#2018": {
     "added": "2026-12-21",
     "days": 0,
@@ -275,6 +285,11 @@
     "days": 0.5,
     "provisional": true
   },
+  "nunit/nunit-console#2076": {
+    "added": "2026-12-30",
+    "days": 0.5,
+    "provisional": true
+  },
   "nunit/nunit-console#522": {
     "days": 2
   },
@@ -323,6 +338,16 @@
   },
   "nunit/nunit.agent.core#37": {
     "added": "2026-12-28",
+    "days": 0.5,
+    "provisional": true
+  },
+  "nunit/nunit.agent.core#41": {
+    "added": "2026-12-30",
+    "days": 0.5,
+    "provisional": true
+  },
+  "nunit/nunit.agent.core#43": {
+    "added": "2026-12-30",
     "days": 0.5,
     "provisional": true
   },
