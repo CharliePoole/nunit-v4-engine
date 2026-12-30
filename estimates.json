@@ -61,6 +61,11 @@
     "days": 0,
     "provisional": true
   },
+  "nunit/net10-pluggable-agent#20": {
+    "added": "2026-12-29",
+    "days": 0.5,
+    "provisional": true
+  },
   "nunit/net10-pluggable-agent#5": {
     "added": "2026-12-18",
     "days": 0,
@@ -76,6 +81,11 @@
     "days": 0,
     "provisional": true
   },
+  "nunit/net11-pluggable-agent#8": {
+    "added": "2026-12-29",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/net462-pluggable-agent#28": {
     "added": "2026-12-23",
     "days": 0,
@@ -88,6 +98,21 @@
   },
   "nunit/net462-pluggable-agent#31": {
     "added": "2026-12-26",
+    "days": 0,
+    "provisional": true
+  },
+  "nunit/net462-pluggable-agent#34": {
+    "added": "2026-12-29",
+    "days": 0,
+    "provisional": true
+  },
+  "nunit/net80-pluggable-agent#26": {
+    "added": "2026-12-29",
+    "days": 0,
+    "provisional": true
+  },
+  "nunit/net90-pluggable-agent#23": {
+    "added": "2026-12-29",
     "days": 0,
     "provisional": true
   },
