@@ -69,11 +69,11 @@
       },
       "nunit/net80-pluggable-agent": {
         "from": "4.1.6",
-        "through": "4.1.6"
+        "through": "4.2.0"
       },
       "nunit/net90-pluggable-agent": {
         "from": "4.1.5",
-        "through": "4.1.5"
+        "through": "4.2.0"
       },
       "nunit/net10-pluggable-agent": {
         "from": "4.0.2",
