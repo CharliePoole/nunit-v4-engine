@@ -111,8 +111,18 @@
     "days": 0,
     "provisional": true
   },
+  "nunit/net80-pluggable-agent#24": {
+    "added": "2026-12-23",
+    "days": 0,
+    "provisional": true
+  },
   "nunit/net80-pluggable-agent#26": {
     "added": "2026-12-29",
+    "days": 0,
+    "provisional": true
+  },
+  "nunit/net90-pluggable-agent#21": {
+    "added": "2026-12-23",
     "days": 0,
     "provisional": true
   },
