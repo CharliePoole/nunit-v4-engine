@@ -300,6 +300,16 @@
     "days": 0.5,
     "provisional": true
   },
+  "nunit/nunit-console#2081": {
+    "added": "2027-01-01",
+    "days": 0.5,
+    "provisional": true
+  },
+  "nunit/nunit-console#2082": {
+    "added": "2027-01-01",
+    "days": 2,
+    "provisional": true
+  },
   "nunit/nunit-console#522": {
     "days": 2
   },
@@ -328,13 +338,9 @@
     "days": 6
   },
   "nunit/nunit.agent.core#25": {
-    "added": "2026-12-11",
+    "added": "2027-01-01",
     "days": 4,
-    "provisional": true,
-    "removed": {
-      "date": "2026-12-23",
-      "reason": "Moved to 4.0-Optional"
-    }
+    "provisional": true
   },
   "nunit/nunit.agent.core#29": {
     "added": "2026-12-21",
